@@ -216,18 +216,28 @@ export function TransactionForm({
     categoryKindForType === null
       ? []
       : categories.filter((c) => c.kind === categoryKindForType);
+  // Archived loans are excluded from new selection but preserved if
+  // they're the currently-picked value (so editing an old tx that
+  // referenced a since-archived loan doesn't blank out its picker).
+  const isSelectableLoan = (a: Account) =>
+    a.type === "loan" &&
+    (a.archivedAt === null ||
+      a.id === accountId ||
+      a.id === destinationAccountId);
+
   // Source-account filter:
   //   - Transfer: All accounts. Targets must be checking/savings.
   //   - Payment > Credit card: source must be checking/savings.
   //   - Payment > Loan: source can be checking/savings or credit_card.
   //   - Other (expense/income): all account types — a CC charge is an
-  //     expense from the CC, a refund/credit is income to it.
+  //     expense from the CC, a refund/credit is income to it. Archived
+  //     loans are hidden here (e.g., BNPL that's been paid off).
   const sourceAccountPool =
     type === "payment" && paymentKind === "creditCard"
       ? accounts.filter((a) => a.type === "checking_savings")
       : type === "payment" && paymentKind === "loan"
         ? accounts.filter((a) => a.type !== "loan")
-        : accounts;
+        : accounts.filter((a) => a.type !== "loan" || isSelectableLoan(a));
   const sourceAccounts = sourceAccountPool.filter(
     (a) => a.id !== destinationAccountId,
   );
@@ -235,7 +245,7 @@ export function TransactionForm({
     .filter((a) => a.type === "checking_savings")
     .filter((a) => a.id !== accountId);
   const ccAccounts = accounts.filter((a) => a.type === "credit_card");
-  const loanAccounts = accounts.filter((a) => a.type === "loan");
+  const loanAccounts = accounts.filter(isSelectableLoan);
   const allTagNames = tags.map((t) => t.name);
 
   function handleTypeChange(newType: TxType) {
