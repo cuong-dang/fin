@@ -1,5 +1,10 @@
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 import { getCategoryTag, listTags } from "@/lib/endpoints";
+import {
+  isStringArrayOrNull,
+  oneOf,
+  usePersistedState,
+} from "@/lib/use-persisted-state";
 
 import type { CategoryChartDirection, Granularity } from "@fin/schemas";
 import { Card, Group, SegmentedControl, Stack, Text } from "@mantine/core";
@@ -54,7 +59,13 @@ export function CategoryTagChart({
   currency: string;
   withPointLabels: boolean;
 }) {
-  const [direction, setDirection] = useState<CategoryChartDirection>("expense");
+  // Direction persists across reloads; the drill path is transient
+  // navigation (see CashFlowChart for the same split).
+  const [direction, setDirection] = usePersistedState<CategoryChartDirection>(
+    "fin:charts.category-tag.direction",
+    "expense",
+    oneOf(["expense", "income"]),
+  );
   const [drill, setDrill] = useState<DrillSeg[]>([]);
 
   // Tag list scoped by direction — only tags that have been used on
@@ -70,7 +81,10 @@ export function CategoryTagChart({
   // tags including untagged, no filter sent to server); a string[] =
   // explicit user selection (`UNTAGGED` as a member is valid and
   // matches lines with no tags). Empty array = "show none".
-  const [selectedTagIds, setSelectedTagIds] = useState<string[] | null>(null);
+  // Persisted; deleted tag ids simply match nothing.
+  const [selectedTagIds, setSelectedTagIds] = usePersistedState<
+    string[] | null
+  >("fin:charts.category-tag.tagIds", null, isStringArrayOrNull);
   const allTagIds = useMemo(() => [UNTAGGED, ...tags.map((t) => t.id)], [tags]);
   const tagIdsArg = useMemo(() => {
     if (selectedTagIds === null) return undefined;

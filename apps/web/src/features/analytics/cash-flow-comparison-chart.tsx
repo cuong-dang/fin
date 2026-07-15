@@ -1,12 +1,17 @@
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 import { getCashFlow, listAccountGroups } from "@/lib/endpoints";
+import {
+  isStringArrayOrNull,
+  oneOf,
+  usePersistedState,
+} from "@/lib/use-persisted-state";
 
 import type { Granularity } from "@fin/schemas";
 import type { AnalyticsChartResponse } from "@fin/schemas";
 import { LineChart, type LineChartSeries } from "@mantine/charts";
 import { Card, Group, SegmentedControl, Stack, Text } from "@mantine/core";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { POINT_LABEL_MARGIN_RIGHT } from "./chart-config";
 import { ChartTitle } from "./chart-title";
@@ -57,7 +62,11 @@ export function CashFlowComparisonChart({
   currency: string;
   withPointLabels: boolean;
 }) {
-  const [direction, setDirection] = useState<Direction>("out");
+  const [direction, setDirection] = usePersistedState<Direction>(
+    "fin:charts.cash-flow-comparison.direction",
+    "out",
+    oneOf(["out", "in"]),
+  );
 
   const groupsQ = useQuery({
     queryKey: ["account-groups"],
@@ -66,9 +75,11 @@ export function CashFlowComparisonChart({
   const groups = useMemo(() => groupsQ.data ?? [], [groupsQ.data]);
 
   // See `CashFlowChart` for the multi-select semantics — same here.
-  const [selectedGroupIds, setSelectedGroupIds] = useState<string[] | null>(
-    null,
-  );
+  // Persisted under its own key: this chart's filter is independent
+  // of the main cash-flow chart's, matching pre-persistence behavior.
+  const [selectedGroupIds, setSelectedGroupIds] = usePersistedState<
+    string[] | null
+  >("fin:charts.cash-flow-comparison.groupIds", null, isStringArrayOrNull);
   const allGroupIds = useMemo(() => groups.map((g) => g.id), [groups]);
   const accountGroupIds = useMemo(() => {
     if (selectedGroupIds === null) return undefined;

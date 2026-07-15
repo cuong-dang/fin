@@ -89,11 +89,6 @@ export function displayItemName(state: ChartState, item: ChartItem): string {
 
 // ─── State transitions ────────────────────────────────────────────────────
 
-/** Direction switch resets the drill to empty. */
-export function withDirection(state: ChartState, dir: Direction): ChartState {
-  return state.direction === dir ? state : { direction: dir, drill: [] };
-}
-
 /** Pop the drill back to a given depth (0 = root). */
 export function popToDepth(state: ChartState, depth: number): ChartState {
   if (depth >= state.drill.length) return state;

@@ -8,13 +8,24 @@ import { CategoryTagChart } from "@/features/analytics/category-tag-chart";
 import { NetWorthChart } from "@/features/analytics/net-worth-chart";
 import { BudgetsChart } from "@/features/budgets/budgets-chart";
 import { listAccounts } from "@/lib/endpoints";
+import {
+  isBoolean,
+  isString,
+  oneOf,
+  usePersistedState,
+} from "@/lib/use-persisted-state";
 
 import type { Granularity } from "@fin/schemas";
 import { Group, Select, Stack, Switch } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
-const POINT_LABELS_KEY = "fin:charts.withPointLabels";
+const GRANULARITIES: readonly Granularity[] = [
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+];
 
 /**
  * Charts page. Hosts cross-chart controls (granularity + currency) at
@@ -34,27 +45,29 @@ export function ChartsRoute() {
     return [...seen].sort();
   }, [accountsQ.data]);
 
-  const [granularity, setGranularity] = useState<Granularity>("monthly");
-  const [currency, setCurrency] = useState<string>("");
-  const activeCurrency = currency || currencies[0] || "";
+  // Page-level chart controls, persisted across reloads.
+  const [granularity, setGranularity] = usePersistedState<Granularity>(
+    "fin:charts.granularity",
+    "monthly",
+    oneOf(GRANULARITIES),
+  );
+  const [currency, setCurrency] = usePersistedState(
+    "fin:charts.currency",
+    "",
+    isString,
+  );
+  // A persisted currency may no longer exist (account deleted / not yet
+  // loaded) — only honor it when it's in the current account set.
+  const activeCurrency = currencies.includes(currency)
+    ? currency
+    : (currencies[0] ?? "");
   const { start, end } = defaultRange(granularity);
 
-  // Persisted across reloads. Cheap UX nicety; localStorage failure
-  // (private mode, quota) is fine — falls back to off.
-  const [withPointLabels, setWithPointLabels] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(POINT_LABELS_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem(POINT_LABELS_KEY, withPointLabels ? "1" : "0");
-    } catch {
-      // ignore
-    }
-  }, [withPointLabels]);
+  const [withPointLabels, setWithPointLabels] = usePersistedState(
+    "fin:charts.withPointLabels",
+    false,
+    isBoolean,
+  );
 
   return (
     <Stack p="xs">

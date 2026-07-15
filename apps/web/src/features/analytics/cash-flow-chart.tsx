@@ -1,5 +1,10 @@
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 import { getCashFlow, listAccountGroups } from "@/lib/endpoints";
+import {
+  isStringArrayOrNull,
+  oneOf,
+  usePersistedState,
+} from "@/lib/use-persisted-state";
 
 import type { Granularity } from "@fin/schemas";
 import { Card, Group, SegmentedControl, Stack, Text } from "@mantine/core";
@@ -18,7 +23,6 @@ import {
   isLeaf,
   popToDepth,
   stateToQuery,
-  withDirection,
 } from "./cash-flow-state";
 import { ChartTitle } from "./chart-title";
 import { DivergingNetChart } from "./diverging-net-chart";
@@ -46,10 +50,19 @@ export function CashFlowChart({
   currency: string;
   withPointLabels: boolean;
 }) {
-  const [state, setState] = useState<ChartState>({
-    direction: "out",
-    drill: [],
-  });
+  // Direction persists across reloads; the drill path is transient
+  // navigation (stale category ids after a rename/delete would rehydrate
+  // into a confusing empty view) and resets on direction change.
+  const [direction, setDirection] = usePersistedState<Direction>(
+    "fin:charts.cash-flow.direction",
+    "out",
+    oneOf(["out", "in", "net"]),
+  );
+  const [drill, setDrill] = useState<DrillSegment[]>([]);
+  const state: ChartState = useMemo(
+    () => ({ direction, drill }),
+    [direction, drill],
+  );
 
   const groupsQ = useQuery({
     queryKey: ["account-groups"],
@@ -62,9 +75,10 @@ export function CashFlowChart({
   // Multi-select of account groups. `null` = not initialized (use all
   // groups, no filter sent to server); a string[] = explicit user
   // selection (an empty array means "show none" — see the schema).
-  const [selectedGroupIds, setSelectedGroupIds] = useState<string[] | null>(
-    null,
-  );
+  // Persisted; ids that no longer exist simply match nothing.
+  const [selectedGroupIds, setSelectedGroupIds] = usePersistedState<
+    string[] | null
+  >("fin:charts.cash-flow.groupIds", null, isStringArrayOrNull);
   // Effective filter to send to the server:
   //   - null (uninitialized) → omit param entirely.
   //   - selection equals the full set → omit param so the query key is
@@ -143,9 +157,11 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
             <SegmentedControl
               data={DIRECTION_OPTIONS}
               value={state.direction}
-              onChange={(v) =>
-                setState((s) => withDirection(s, v as Direction))
-              }
+              onChange={(v) => {
+                if (v === direction) return;
+                setDirection(v as Direction);
+                setDrill([]);
+              }}
             />
             {groups.length > 0 && (
               <MultiSelectChecklist
@@ -162,7 +178,11 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
           {state.direction !== "net" && (
             <DrillBreadcrumb
               labels={state.drill.map(crumbLabel)}
-              onPopTo={(depth) => setState((s) => popToDepth(s, depth))}
+              onPopTo={(depth) =>
+                setDrill(
+                  (d) => popToDepth({ direction, drill: d }, depth).drill,
+                )
+              }
             />
           )}
           {!isLeaf(state) &&
@@ -189,7 +209,12 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
                   options={drillable.map((d) => ({ id: d.id, label: d.label }))}
                   onPick={(id) => {
                     const hit = drillable.find((d) => d.id === id);
-                    if (hit) setState((s) => appendSegment(s, hit.seg));
+                    if (hit) {
+                      setDrill(
+                        (d) =>
+                          appendSegment({ direction, drill: d }, hit.seg).drill,
+                      );
+                    }
                   }}
                 />
               );
