@@ -5,6 +5,7 @@ import {
 import { CashFlowChart } from "@/features/analytics/cash-flow-chart";
 import { CashFlowComparisonChart } from "@/features/analytics/cash-flow-comparison-chart";
 import { CategoryTagChart } from "@/features/analytics/category-tag-chart";
+import { CategoryTagPeriodChart } from "@/features/analytics/category-tag-period-chart";
 import { NetWorthChart } from "@/features/analytics/net-worth-chart";
 import { BudgetsChart } from "@/features/budgets/budgets-chart";
 import { listAccounts } from "@/lib/endpoints";
@@ -105,6 +106,12 @@ export function ChartsRoute() {
         granularity={granularity}
         start={start}
         withPointLabels={withPointLabels}
+      />
+      <CategoryTagPeriodChart
+        currency={activeCurrency}
+        end={end}
+        granularity={granularity}
+        start={start}
       />
       <CategoryTagChart
         currency={activeCurrency}
