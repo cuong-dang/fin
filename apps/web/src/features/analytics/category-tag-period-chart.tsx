@@ -33,11 +33,18 @@ type PeriodRow = {
 const ROW_HEIGHT = 34;
 const MAX_BAR_THICKNESS = 22;
 
+// Height reserved by recharts for the value-axis strip below the plot.
+const X_AXIS_HEIGHT = 30;
+
 // Room for the value label to the right of the longest bar — without
 // it the label clips against the SVG edge. Unlike the trend charts'
 // centered point labels, these hang entirely to the right of the bar
 // end, so the full label width (~11 chars at the 12px font) is needed.
 const VALUE_LABEL_MARGIN_RIGHT = 76;
+
+// With value labels off, only the last axis tick's overhang (half a
+// tick label) needs clearance.
+const AXIS_MARGIN_RIGHT = 40;
 
 // Category-axis labels ellipsize past this length so one verbose name
 // can't eat the plot area. The tooltip still shows the full name.
@@ -71,11 +78,12 @@ function formatRangeDate(key: string): string {
 
 /**
  * "By category & tag (period)" chart — one horizontal bar per
- * category, its total over the whole window, ranked largest-first.
- * The ranked-totals answer to the trend chart's per-period stacks:
- * same server data (the query is shared via category-tag-state; the
- * per-period buckets are summed client-side), same direction / tag /
- * drill controls, independently persisted.
+ * category, its total over the current calendar period (today / this
+ * week / this month / this year, per the page granularity — the
+ * caller passes `currentPeriodRange`), ranked largest-first. The
+ * ranked-totals answer to the trend chart's per-period stacks: same
+ * endpoint (buckets summed client-side), same direction / tag / drill
+ * controls, independently persisted.
  *
  * Palette colors are assigned by rank, matching SortedBarChart's
  * convention — when both charts show the same filters, a category
@@ -86,11 +94,13 @@ export function CategoryTagPeriodChart({
   start,
   end,
   currency,
+  withPointLabels,
 }: {
   granularity: Granularity;
   start: string;
   end: string;
   currency: string;
+  withPointLabels: boolean;
 }) {
   const state = useCategoryTagState("fin:charts.category-tag-period");
   const q = useCategoryTagQuery(state, { granularity, start, end, currency });
@@ -162,11 +172,13 @@ export function CategoryTagPeriodChart({
         <Group justify="space-between">
           <Stack gap={0}>
             <ChartTitle
-              info="Where your money went (or came from) over the current window — one total per category, largest first, including big-ticket items financed by loans, counted on the day you bought them. Filter by a tag to narrow further. Useful for: what did this period actually cost, and what dominated it?"
+              info="Where your money went (or came from) this period so far — the current day, week, month, or year per the granularity toggle. One total per category, largest first, including big-ticket items financed by loans, counted on the day you bought them. Filter by a tag to narrow further. Useful for: what has this month actually cost, and what dominated it?"
               title="By category & tag (period)"
             />
             <Text c="dimmed" size="sm">
-              {formatRangeDate(start)} – {formatRangeDate(end)}
+              {start === end
+                ? formatRangeDate(start)
+                : `${formatRangeDate(start)} – ${formatRangeDate(end)}`}
             </Text>
           </Stack>
           <Group>
@@ -215,7 +227,9 @@ export function CategoryTagPeriodChart({
               barChartProps={{
                 margin: {
                   top: 4,
-                  right: VALUE_LABEL_MARGIN_RIGHT,
+                  right: withPointLabels
+                    ? VALUE_LABEL_MARGIN_RIGHT
+                    : AXIS_MARGIN_RIGHT,
                   bottom: 4,
                   left: 0,
                 },
@@ -223,20 +237,26 @@ export function CategoryTagPeriodChart({
               barProps={{ radius: [0, 4, 4, 0] }}
               data={rows}
               dataKey="label"
-              gridAxis="none"
-              h={rows.length * ROW_HEIGHT + 8}
+              // The value axis is X in vertical orientation — "y" draws
+              // the dashed lines that mark amounts, mirroring the
+              // horizontal-orientation charts' default value gridlines.
+              gridAxis="y"
+              h={rows.length * ROW_HEIGHT + 8 + X_AXIS_HEIGHT}
               maxBarWidth={MAX_BAR_THICKNESS}
               orientation="vertical"
               series={SERIES}
+              tickLine="x"
               tooltipProps={{ content: renderTooltip, ...touchTooltipProps }}
-              withBarValueLabel
-              withXAxis={false}
+              withBarValueLabel={withPointLabels}
               yAxisProps={{
                 interval: 0,
                 tickFormatter: truncateLabel,
                 width: yAxisWidth,
               }}
-              {...(fmt && { valueFormatter: fmt.tooltipFormatter })}
+              {...(fmt && {
+                valueFormatter: fmt.tooltipFormatter,
+                xAxisProps: { tickFormatter: fmt.axisFormatter },
+              })}
             />
           </div>
         )}

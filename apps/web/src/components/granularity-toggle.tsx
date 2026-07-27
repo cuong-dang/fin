@@ -69,3 +69,39 @@ export function defaultRange(granularity: Granularity): {
   }
   return { start: localDateKey(start), end };
 }
+
+/**
+ * The current calendar period at `granularity`, from its first day
+ * through today (in the user's local tz):
+ *
+ *   daily   → today only
+ *   weekly  → this week, Sunday-start (matching the server's weekly
+ *             truncation) through today
+ *   monthly → this month so far
+ *   yearly  → this year so far
+ *
+ * Period-total charts use this window ("what has this month cost?");
+ * trend charts use `defaultRange`'s trailing windows instead.
+ */
+export function currentPeriodRange(granularity: Granularity): {
+  start: string;
+  end: string;
+} {
+  const today = new Date();
+  const end = localDateKey(today);
+  const start = new Date(today);
+  switch (granularity) {
+    case "daily":
+      break;
+    case "weekly":
+      start.setDate(start.getDate() - start.getDay());
+      break;
+    case "monthly":
+      start.setDate(1);
+      break;
+    case "yearly":
+      start.setMonth(0, 1);
+      break;
+  }
+  return { start: localDateKey(start), end };
+}

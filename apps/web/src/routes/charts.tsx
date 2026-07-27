@@ -1,4 +1,5 @@
 import {
+  currentPeriodRange,
   defaultRange,
   GranularityToggle,
 } from "@/components/granularity-toggle";
@@ -63,6 +64,9 @@ export function ChartsRoute() {
     ? currency
     : (currencies[0] ?? "");
   const { start, end } = defaultRange(granularity);
+  // The period-totals chart reads the current calendar period, not
+  // the trailing trend window.
+  const period = currentPeriodRange(granularity);
 
   const [withPointLabels, setWithPointLabels] = usePersistedState(
     "fin:charts.withPointLabels",
@@ -109,9 +113,10 @@ export function ChartsRoute() {
       />
       <CategoryTagPeriodChart
         currency={activeCurrency}
-        end={end}
+        end={period.end}
         granularity={granularity}
-        start={start}
+        start={period.start}
+        withPointLabels={withPointLabels}
       />
       <CategoryTagChart
         currency={activeCurrency}

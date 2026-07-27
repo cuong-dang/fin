@@ -121,9 +121,9 @@ export type CategoryTagState = ReturnType<typeof useCategoryTagState>;
 
 /**
  * Chart data for the current filter/drill state. Both charts derive
- * their query from the same state shape and key structure — when
- * their filters coincide (as they do on first load), they share one
- * cache entry and one request.
+ * their query from the same state shape and key structure; they fetch
+ * separately because their windows differ (current period vs trailing
+ * trend window).
  */
 export function useCategoryTagQuery(
   state: CategoryTagState,
