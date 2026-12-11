@@ -144,6 +144,13 @@ const originalTx = aliasedTable(schema.transactions, "original_tx");
 // inDateRange filter.
 const effectiveDateExpr = sql<string>`COALESCE(${originalTx.date}, ${schema.transactions.date})`;
 
+// Refund txs never carry `bill_id` themselves (only expenses do), so a
+// refund of a bill charge inherits the bill through its original tx.
+// Every bill-aware filter / join keys on this expression, so a charge
+// and its refund always land in the same bucket. Requires the same
+// `originalTx` join as `effectiveDateExpr`.
+const effectiveBillIdExpr = sql`COALESCE(${schema.transactions.billId}, ${originalTx.billId})`;
+
 // Line-sum that treats refund lines as signed-negative, so a $30
 // refund line under "Groceries" cancels a $30 expense line under
 // "Groceries" in the same chart bucket. Requires the query to JOIN
@@ -285,7 +292,8 @@ export async function runCashFlow(
  * in `expense` (matching the by-category chart) and only the principal
  * portion lands in `loan`.
  *
- *   bill    : sum of refund-aware *lines* on bill-tagged txs
+ *   bill    : sum of refund-aware *lines* on bill-linked txs (a refund
+ *             inherits its original's bill via `effectiveBillIdExpr`)
  *   expense : sum of refund-aware *lines* on non-bill expense / refund
  *             / transfer-to-loan txs (interest portion of loan payments)
  *   loan    : per transfer-to-loan tx, `(-source_leg) − sum(lines)` =
@@ -351,8 +359,8 @@ async function outTopLineBucket(
   const bucketLit = sql.raw(`'${kind}'`);
   const billCondition =
     kind === "bill"
-      ? sql`${schema.transactions.billId} IS NOT NULL`
-      : sql`${schema.transactions.billId} IS NULL`;
+      ? sql`${effectiveBillIdExpr} IS NOT NULL`
+      : sql`${effectiveBillIdExpr} IS NULL`;
   // Expense bucket pulls in `transfer` so loan-payment interest lines
   // count (their lines are the interest portions). Bill bucket is
   // expense/refund only.
@@ -471,7 +479,9 @@ async function outTopLoanPrincipal(ctx: CashFlowCtx): Promise<Row[]> {
 /**
  * Shared category/subcategory query for both `outExpenses*` and
  * `in*` dimensions. `direction` swaps the `transactions.type` filter
- * (and toggles the bill exclusion for the expense side). `drill`
+ * (and toggles the bill exclusion for the expense side — keyed on
+ * `effectiveBillIdExpr`, so refunds of bill charges stay excluded too,
+ * matching `outTop`'s expense bucket). `drill`
  * switches between grouping by category and grouping by subcategory
  * within one category (then `ctx.categoryId` becomes required, and
  * `ctx.subcategoryId` optionally narrows to a single subcategory →
@@ -545,7 +555,7 @@ async function handleCategory(
     eq(schema.transactions.workspaceId, workspaceId),
     eq(schema.transactionLines.currency, currency),
     typeFilter,
-    !isIncome ? sql`${schema.transactions.billId} IS NULL` : undefined,
+    !isIncome ? sql`${effectiveBillIdExpr} IS NULL` : undefined,
     !isIncome ? everydayAccountFilter : undefined,
     inDateRange(start, end, effectiveDateExpr),
     accountGroupFilter(accountGroupIds),
@@ -686,12 +696,11 @@ async function handleOutBills(ctx: CashFlowCtx): Promise<Row[]> {
   // string itself doubles as both id and name for the wire — the
   // client renders a friendly label from the enum.
   //
-  // Refund-aware: a refund of a bill charge has `tx.bill_id = NULL`
-  // but `originalTx.bill_id` points at the bill being refunded. The
-  // bills join uses `COALESCE` so refund rows inherit the bill via
-  // their original. `outflowOrRefundLeg` admits the refund's positive
-  // leg; `SUM(-leg.amount)` flips it negative so the refund offsets
-  // the original charge in the same effective-date bucket.
+  // Refund-aware: the bills join keys on `effectiveBillIdExpr`, so a
+  // refund row (own `bill_id` NULL) inherits the bill via its original.
+  // `outflowOrRefundLeg` admits the refund's positive leg;
+  // `SUM(-leg.amount)` flips it negative so the refund offsets the
+  // original charge in the same effective-date bucket.
   const typeExpr = sql<string>`${schema.bills.type}`;
   return db
     .select({
@@ -713,10 +722,7 @@ async function handleOutBills(ctx: CashFlowCtx): Promise<Row[]> {
       schema.accounts,
       eq(schema.accounts.id, schema.transactionLegs.accountId),
     )
-    .innerJoin(
-      schema.bills,
-      sql`${schema.bills.id} = COALESCE(${schema.transactions.billId}, ${originalTx.billId})`,
-    )
+    .innerJoin(schema.bills, sql`${schema.bills.id} = ${effectiveBillIdExpr}`)
     .where(
       and(
         eq(schema.transactions.workspaceId, workspaceId),
@@ -748,8 +754,8 @@ async function handleOutBillsByType(ctx: CashFlowCtx): Promise<Row[]> {
   // Per-bill stacks. `billType` filter restricts to one bill type
   // (e.g., all subscription bills). `billId` filter restricts to a
   // single bill (leaf — series shape is the same, just one item).
-  // Refund-aware via the same COALESCE join + `outflowOrRefundLeg`
-  // pattern as `handleOutBills` — see comment there for the rationale.
+  // Refund-aware via the same `effectiveBillIdExpr` join +
+  // `outflowOrRefundLeg` pattern as `handleOutBills` — see comment there.
   return db
     .select({
       period: periodExpr,
@@ -770,10 +776,7 @@ async function handleOutBillsByType(ctx: CashFlowCtx): Promise<Row[]> {
       schema.accounts,
       eq(schema.accounts.id, schema.transactionLegs.accountId),
     )
-    .innerJoin(
-      schema.bills,
-      sql`${schema.bills.id} = COALESCE(${schema.transactions.billId}, ${originalTx.billId})`,
-    )
+    .innerJoin(schema.bills, sql`${schema.bills.id} = ${effectiveBillIdExpr}`)
     .where(
       and(
         eq(schema.transactions.workspaceId, workspaceId),
