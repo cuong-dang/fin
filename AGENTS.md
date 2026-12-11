@@ -24,13 +24,17 @@ see those terms anywhere, it's stale — delete or update.
 Google OAuth → server-minted JWT → bearer token. No cookies.
 
 - Server: `@fastify/oauth2` for the Google dance, `@fastify/jwt` for
-  signing. The `authenticate` decorator in [src/plugins/auth.ts]
-  verifies the token and attaches `req.auth = { userId, groupId, email,
-name }`. Protect routes by adding `app.addHook("preHandler",
-app.authenticate)` at the plugin level.
-- Client: JWT in `localStorage` via [src/lib/auth.ts]. Every request
-  goes through [src/lib/api.ts] which adds `Authorization: Bearer
-<token>`.
+  signing. The `authenticate` decorator in
+  [apps/server/src/plugins/auth.ts] verifies the token and the
+  `X-Workspace-Id` header (against `workspace_members`), then attaches
+  `req.auth = { userId, workspaceId, email, name }`. Protect routes by
+  adding `app.addHook("preHandler", app.authenticate)` at the plugin
+  level. `authenticateUser` checks the token only, for routes that run
+  before a workspace is picked (`/api/auth/me`).
+- Client: the JWT and the active workspace id live in `localStorage`
+  via [apps/web/src/lib/auth.ts]. Every request goes through
+  [apps/web/src/lib/api.ts], which adds `Authorization: Bearer <token>`
+  and `X-Workspace-Id`.
 - URL fragment (`#token=…`) carries the token from server redirect to
   web; never sent back to server. Don't put tokens in query strings.
 
@@ -54,7 +58,9 @@ Signed `bigint` minor units, always. No floats touching stored amounts.
 - Display via `formatMoney(amount, currency)` in
   [apps/web/src/lib/money.ts] — `Intl.NumberFormat` knows every ISO
   4217 currency's decimal count.
-- For `<input type="number">` default values, use `formatMoneyPlain`.
+- Money inputs use `MoneyField`
+  ([apps/web/src/components/money-field.tsx]); seed their values with
+  `formatMoneyPlain` (plain decimal, no symbol or grouping).
 
 ## Dates
 
@@ -73,11 +79,18 @@ regardless of viewer tz.
 ## Transaction model
 
 - `transactions` row → one or more `transaction_legs` (signed account
-  movements) and optional `transaction_lines` (category splits).
-- Income: 1 leg (+), 1 line. Expense: 1 leg (−), 1 line. Transfer:
-  2 legs (+ / −), no lines. Adjustment: 1 leg, no lines.
-- Leg currency derives from the account; line currency is stored
-  (may differ under FX).
+  movements) and optional `transaction_lines` (positive category
+  splits, tagged many-to-many).
+- Income: 1 leg (+), 1+ lines. Expense: 1 leg (−), 1+ lines. Refund:
+  1 leg (+), 1+ lines on expense categories, with
+  `refunded_transaction_id` pointing at the original expense —
+  analytics flip its sign and date it by the original. Transfer:
+  2 legs (− / +), no lines, except loan payments, whose lines
+  categorize interest / fees and shrink the destination leg to the
+  principal. Adjustment: 1 leg, no lines.
+- Leg currency derives from the account. Line currency is stored per
+  line but always matches the account today (FX transfers are
+  rejected).
 - Full create/update goes through `insertLegsAndLines` in
   [apps/server/src/lib/transactions-write.ts]. Update rewrites rather
   than diffs — DELETE legs+lines then re-insert with the new payload.
@@ -85,9 +98,11 @@ regardless of viewer tz.
 ## Workspace scoping
 
 Every server mutation must verify ownership. Use `findOwned(table, id,
-req.auth.groupId)` from [apps/server/src/lib/authz.ts] before touching
-a row. Returns `null` if missing or not owned — the route should 404
-or error from there.
+req.auth.workspaceId)` from [apps/server/src/lib/authz.ts] before
+touching a row. Returns `null` if missing or not owned — the route
+should 404 or error from there. Tables without a `workspace_id`
+column are owned through their parent: use `findOwnedParent` (e.g.
+accounts via `account_groups`, subcategories via `categories`).
 
 ## Client patterns
 
@@ -97,6 +112,19 @@ or error from there.
   Don't add manual refetches.
 - Routing: React Router 7. Use `<Link to=...>`, `useNavigate`,
   `useParams`, `useSearchParams`. Never `next/link` / `next/navigation`.
+
+## Testing
+
+- Server tests are `node:test` files next to the code (`*.test.ts`),
+  run with `pnpm --filter @fin/server test`. They hit a throwaway
+  Postgres 18 container (Testcontainers, migrations applied), so Docker
+  must be running.
+- Reset with `truncateAll()` in `beforeEach`; build fixtures with the
+  `seed*` helpers in [apps/server/src/test/helpers.ts].
+- Route tests drive the production app through `app.inject()`: use
+  `buildTestApp()` and `authHeaders()` from
+  [apps/server/src/test/http.ts].
+- The web app has no test suite yet.
 
 ## Invariants
 
@@ -117,7 +145,7 @@ transaction ${id} has no legs")`.
 ## Style
 
 - Typescript strict. No `any` without a comment. No `// @ts-ignore`.
-- Mantine 7. UI primitives (AppShell, Container, Stack, Group, Button,
+- Mantine 9. UI primitives (AppShell, Container, Stack, Group, Button,
   TextInput, Anchor, ActionIcon, etc.) come from `@mantine/core`. Theme
   overrides (default props) live in [apps/web/src/theme.ts]. Prefer
   Mantine's style props (`p`, `px`, `gap`, `ta`, `c`, `flex`) over
