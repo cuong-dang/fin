@@ -88,9 +88,10 @@ Friction points other personal-finance apps make you live with —
   movements) and _lines_ (category splits) as separate tables —
   splits, transfers, and adjustments share one shape, no per-type
   special cases.
-- **Signed `bigint` minor units.** No floats anywhere. Display goes
-  through `Intl.NumberFormat`, which knows each ISO 4217 currency's
-  decimal count.
+- **Signed `bigint` minor units.** Amounts are parsed, stored and
+  summed as integers — no floats. Display goes through
+  `Intl.NumberFormat`, which knows each ISO 4217 currency's decimal
+  count.
 - **Calendar dates, no timezone.** `transactions.date` is Postgres
   `DATE` as `"YYYY-MM-DD"` strings — April 4 stays April 4 anywhere.
 - **Multi-currency, single-currency-per-account.** Account currency

@@ -51,10 +51,10 @@ Signed `bigint` minor units, always. No floats touching stored amounts.
 
 - Schema column: `bigint({ mode: "bigint" })`.
 - Parse user input via `parseMoney(str, currency)` in
-  [apps/server/src/lib/money.ts]. The client-side Zod schema
-  (`moneyString`) has already regex-validated the format, so
-  `parseMoney` trusts its input and only applies the currency's
-  decimal count.
+  [apps/server/src/lib/money.ts]. It's exact (string and bigint
+  arithmetic only) and rounds digits past the currency's decimal count
+  half away from zero. Input must already have passed the
+  `moneyString` Zod schema; anything else throws.
 - Display via `formatMoney(amount, currency)` in
   [apps/web/src/lib/money.ts] — `Intl.NumberFormat` knows every ISO
   4217 currency's decimal count.
