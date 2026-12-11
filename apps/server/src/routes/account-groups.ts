@@ -4,12 +4,12 @@ import {
   idParam,
   updateAccountGroupBody,
 } from "@fin/schemas";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 
 import { schema } from "../db/index.js";
 import { db } from "../db/index.js";
-import { findOwned, isActive, listOwnedActive } from "../lib/authz.js";
+import { findOwned, listOwnedActive } from "../lib/authz.js";
 
 export const accountGroupRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
@@ -66,16 +66,22 @@ export const accountGroupRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!existing) return reply.code(404).send({ error: "Not found" });
 
-    // Soft-delete blocks if any *active* account still references the group
-    // — otherwise those accounts would point at a hidden parent and end up
-    // orphaned-looking in the UI. User must move or soft-delete them first.
+    // Soft-delete blocks while any non-deleted account (archived ones
+    // included) still belongs to the group — account reads require an
+    // active parent, so those accounts would vanish from the sidebar,
+    // pickers, and net worth. User must move or delete them first.
     const [countRow] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(schema.accounts)
-      .where(isActive(schema.accounts, id));
+      .where(
+        and(
+          eq(schema.accounts.accountGroupId, id),
+          isNull(schema.accounts.deletedAt),
+        ),
+      );
     if (countRow.count > 0) {
       return reply.code(409).send({
-        error: `Cannot delete group: ${countRow.count} active account(s) still reference it`,
+        error: `Cannot delete group: ${countRow.count} account(s), including any archived ones, still belong to it`,
       });
     }
 
