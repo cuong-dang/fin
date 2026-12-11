@@ -114,6 +114,16 @@ describe("money calculator engine", () => {
     assert.equal(commit("1.5", 3), "1.500");
   });
 
+  it("backspaces from an operator to a plain-decimal operand", () => {
+    // The chain shows "−5 +" with a U+2212 minus; the operand it
+    // restores must keep the ASCII one, or the field holds a string
+    // the server rejects and a commit loses the value.
+    const s = press("n5+<");
+    assert.equal(s.currentInput, "-5");
+    assert.equal(commitValue(s, 2), "-5.00");
+    assert.equal(commit("n5+<3+1"), "-52.00");
+  });
+
   it("shows the chain and the running result", () => {
     const first = press("99.999+");
     assert.equal(displayExpression(first), "100 +");

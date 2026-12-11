@@ -343,7 +343,10 @@ function backspace(s: CalcState): CalcState {
     return {
       accumulator: null,
       pendingOp: null,
-      currentInput: left,
+      // `left` is display text: undo `prettyOperand`'s U+2212 so the
+      // operand (and the money string mirrored to the parent) stays a
+      // plain decimal.
+      currentInput: left.startsWith("−") ? "-" + left.slice(1) : left,
       displayExpr: "",
       justEvaluated: false,
     };
