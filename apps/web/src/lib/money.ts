@@ -30,14 +30,23 @@ export function formatMoney(
 /**
  * Format an amount as a plain decimal string, with no currency symbol or
  * thousands separators: the value format for money inputs (`MoneyField`),
- * and what the server's `parseMoney` reads back. Bigint arithmetic only,
- * so it's exact at any size.
+ * and what the server's `parseMoney` reads back.
  * USD 1234n → "12.34"; USD -5n → "-0.05"; JPY 500n → "500".
  */
 export function formatMoneyPlain(amount: bigint, currency: string): string {
-  const decimals = currencyDecimals(currency);
-  const sign = amount < 0n ? "-" : "";
-  const digits = (amount < 0n ? -amount : amount)
+  return formatPlainDecimal(amount, currencyDecimals(currency));
+}
+
+/**
+ * `units / 10 ** decimals` as a plain decimal string with exactly
+ * `decimals` places: (1234n, 2) → "12.34"; (-5n, 2) → "-0.05";
+ * (500n, 0) → "500". Bigint arithmetic only, so it's exact at any size.
+ * Shared by `formatMoneyPlain` and the money calculator, so a calculated
+ * amount comes out in the same format as a seeded one.
+ */
+export function formatPlainDecimal(units: bigint, decimals: number): string {
+  const sign = units < 0n ? "-" : "";
+  const digits = (units < 0n ? -units : units)
     .toString()
     .padStart(decimals + 1, "0");
   if (decimals === 0) return sign + digits;

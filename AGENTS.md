@@ -60,7 +60,9 @@ Signed `bigint` minor units, always. No floats touching stored amounts.
   4217 currency's decimal count.
 - Money inputs use `MoneyField`
   ([apps/web/src/components/money-field.tsx]); seed their values with
-  `formatMoneyPlain` (plain decimal, no symbol or grouping).
+  `formatMoneyPlain` (plain decimal, no symbol or grouping). Its
+  calculator ([apps/web/src/components/money-calculator/engine.ts])
+  is exact too: bigint-scaled decimals, rounding like `parseMoney`.
 
 ## Dates
 
@@ -124,7 +126,11 @@ accounts via `account_groups`, subcategories via `categories`).
 - Route tests drive the production app through `app.inject()`: use
   `buildTestApp()` and `authHeaders()` from
   [apps/server/src/test/http.ts].
-- The web app has no test suite yet.
+- Web tests are `node:test` files too, run with
+  `pnpm --filter @fin/web test` (tsx under Node, no DOM, so pure
+  modules only). `tsconfig.test.json` type-checks them with Node's
+  types; the main `tsconfig.json` excludes them to keep Node globals
+  out of browser code.
 
 ## Invariants
 

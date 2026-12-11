@@ -146,7 +146,7 @@ drizzle/       Generated migrations
 ## Getting started
 
 You'll need Node 22.12+, pnpm 10, and Docker (for the local Postgres and
-the test suite).
+the server tests).
 
 Create a `.env.local` at the repo root:
 
@@ -194,8 +194,8 @@ workspaces, and memberships are preserved.
 - `pnpm dev:server` / `pnpm dev:web` — one at a time
 - `pnpm build` — build both apps
 - `pnpm typecheck` — tsc across the monorepo
-- `pnpm test` — server test suite (needs Docker: tests run against a
-  throwaway Postgres container)
+- `pnpm test` — server and web test suites (the server's needs Docker:
+  it runs against a throwaway Postgres container)
 - `pnpm lint` — ESLint across the repo
 - `pnpm knip` — audit for unused files / exports / deps
 - `pnpm format` / `pnpm format:check` — Prettier

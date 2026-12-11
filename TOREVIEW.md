@@ -8,7 +8,8 @@ Already handled elsewhere, so not repeated here:
 
 - **Fixed in PR #6** — #1 account-group delete guard, #2 the same new
   tag on several lines, #5 bill-refund bucket, #11 float parsing in
-  `parseMoney`, route-local Zod schemas, stale `AGENTS.md`.
+  `parseMoney`, float math in the `MoneyField` calculator, route-local
+  Zod schemas, stale `AGENTS.md`.
 - **Deferred to [TODO.md](TODO.md)** — #3 input errors surfacing as
   500s (including impossible dates, a non-UUID workspace header,
   Fastify's 4xx messages and amount overflow) and #4 pending refunds
@@ -100,12 +101,24 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
   (`apps/server/src/lib/transactions-read.ts:40-49`), so a split can
   come back in a different order. Fix: add a `position` column and
   order by it.
-- **The `MoneyField` calculator does its arithmetic in floats**
-  (`apps/web/src/components/money-calculator/engine.ts`, rounding at
-  `:163` and `:301`). Usually the rounding hides it, but `2.01 × 0.5`
-  gives `1.00` instead of `1.01`. It's the last float on the money
-  input path. Fix: evaluate in scaled bigint, the same way
-  `parseMoney` parses.
+- **The calculator's history line shows right operands rounded, but
+  folds them as typed.** `100 × 1.0825 +` shows `(100 × 1.08) +` next
+  to a result of 108.25; under JPY, `1000 × 1.1 +` shows `(1000 × 1) +`
+  and 1100. The math is right, since a multiplier keeps its typed
+  precision. The display rounds it anyway (`roundedOperand`,
+  `apps/web/src/components/money-calculator/engine.ts:164`, used at
+  `:258`), which only fits the first operand, the one rounded into the
+  running result. Fix: show right operands as typed.
+- **Line totals and the loan "Principal" summary are float sums with
+  two decimals hard-coded** (`apps/web/src/components/line-editor.tsx:119-123`,
+  `apps/web/src/features/transactions/transaction-form.tsx:458-467`).
+  Display only, but a JPY split shows "500.00" and a BHD one loses its
+  third decimal. Fix: sum in bigint and format with the currency's
+  decimals.
+- **Budget amounts use a plain `TextInput`, not `MoneyField`**
+  (`apps/web/src/features/budgets/add-budget-form.tsx:58`,
+  `budget-row.tsx:68`), so they get no calculator or format hint,
+  against the money rule in `AGENTS.md`.
 - **Leftover ` */`** after the bill-edit route in
   `apps/web/src/app.tsx:59`.
 
@@ -181,8 +194,8 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
   that intended?
 - **Extra decimals: round or reject?** `parseMoney` now rounds digits
   past the currency's decimals half away from zero (`"1.005"` USD →
-  $1.01). Rejecting them with a 400 is stricter, but needs the typed
-  errors from #3 in `TODO.md` first.
+  $1.01), and so does the calculator. Rejecting them with a 400 is
+  stricter, but needs the typed errors from #3 in `TODO.md` first.
 - **Refunds in net worth** — see "Also worth deciding: net-worth
   backdating" in `TODO.md`.
 
