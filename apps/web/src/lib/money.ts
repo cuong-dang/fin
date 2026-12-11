@@ -29,12 +29,19 @@ export function formatMoney(
 
 /**
  * Format an amount as a plain decimal string, with no currency symbol or
- * thousands separators. Suitable as a default value for <input type="number">.
- * USD 1234n → "12.34"; JPY 500n → "500"; VND 100000n → "100000".
+ * thousands separators: the value format for money inputs (`MoneyField`),
+ * and what the server's `parseMoney` reads back. Bigint arithmetic only,
+ * so it's exact at any size.
+ * USD 1234n → "12.34"; USD -5n → "-0.05"; JPY 500n → "500".
  */
 export function formatMoneyPlain(amount: bigint, currency: string): string {
   const decimals = currencyDecimals(currency);
-  return (Number(amount) / 10 ** decimals).toFixed(decimals);
+  const sign = amount < 0n ? "-" : "";
+  const digits = (amount < 0n ? -amount : amount)
+    .toString()
+    .padStart(decimals + 1, "0");
+  if (decimals === 0) return sign + digits;
+  return `${sign}${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
 }
 
 /**
