@@ -2,12 +2,12 @@ import {
   adjustmentUpdateBody,
   type EnrichedTransaction,
   idParam,
+  listTransactionsQuery,
   processTransactionBody,
   reorderTransactionsBody,
   transactionBody,
   type TransactionsListResponse,
 } from "@fin/schemas";
-import { dateString } from "@fin/schemas";
 import {
   and,
   asc,
@@ -21,7 +21,6 @@ import {
   sql,
 } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
-import { z } from "zod";
 
 import { schema } from "../db/index.js";
 import { db } from "../db/index.js";
@@ -42,20 +41,13 @@ import { insertLegsAndLines } from "../lib/transactions-write.js";
 // balance stay correct across the page boundary.
 const PAGE_DAYS = 30;
 
-const listQuery = z.object({
-  accountId: z.uuid().optional(),
-  // Oldest date already seen; this page returns days strictly older than it.
-  // Absent on the first page.
-  cursor: dateString.optional(),
-});
-
 export const transactionRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
 
   // ─── List ────────────────────────────────────────────────────────────────
 
   app.get("/", async (req): Promise<TransactionsListResponse> => {
-    const { accountId, cursor } = listQuery.parse(req.query);
+    const { accountId, cursor } = listTransactionsQuery.parse(req.query);
     const firstPage = cursor === undefined;
 
     const filteredTxIds = accountId

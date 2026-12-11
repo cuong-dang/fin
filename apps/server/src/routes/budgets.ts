@@ -1,16 +1,16 @@
 import {
   type Budget,
   type BudgetHistoryPoint,
+  budgetHistoryQuery,
   type BudgetHistoryResponse,
   type BudgetSnapshot,
+  budgetSnapshotQuery,
   createBudgetBody,
-  dateString,
   idParam,
   updateBudgetBody,
 } from "@fin/schemas";
 import { aliasedTable, and, between, eq, isNull, sql } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
-import { z } from "zod";
 
 import { db, schema } from "../db/index.js";
 import { findOwned, ownedActive } from "../lib/authz.js";
@@ -20,17 +20,6 @@ import {
   pastCycles,
 } from "../lib/budget-cycle.js";
 import { parseMoney } from "../lib/money.js";
-
-// Query schemas for the snapshot/history endpoints — the client always
-// supplies its local "today" so the server doesn't have to guess a
-// timezone (matches the convention used by `/api/transactions`).
-const snapshotQuery = z.object({ today: dateString }).strict();
-const historyQuery = z
-  .object({
-    today: dateString,
-    cycles: z.coerce.number().int().min(1).max(60).default(12),
-  })
-  .strict();
 
 export const budgetRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
@@ -127,7 +116,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
    * frequency).
    */
   app.get("/snapshot", async (req): Promise<BudgetSnapshot[]> => {
-    const { today } = snapshotQuery.parse(req.query);
+    const { today } = budgetSnapshotQuery.parse(req.query);
     const workspaceId = req.auth.workspaceId;
 
     // 1. Fetch raw budgets + display names.
@@ -259,7 +248,7 @@ export const budgetRoutes: FastifyPluginAsync = async (app) => {
     "/:id/history",
     async (req, reply): Promise<BudgetHistoryResponse> => {
       const { id } = idParam.parse(req.params);
-      const { today, cycles } = historyQuery.parse(req.query);
+      const { today, cycles } = budgetHistoryQuery.parse(req.query);
       const owned = await findOwned(schema.budgets, id, req.auth.workspaceId);
       if (!owned) return reply.code(404).send({ error: "Not found" });
       const frequency = owned.frequency;

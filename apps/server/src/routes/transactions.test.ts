@@ -155,3 +155,43 @@ describe("transaction lines sharing a new tag", () => {
     assert.deepEqual(lineTagIds(tx, household), [gift]);
   });
 });
+
+describe("GET /api/transactions query", () => {
+  let app: TestApp;
+  before(async () => {
+    app = await buildTestApp();
+  });
+  after(() => app.close());
+  beforeEach(truncateAll);
+
+  it("accepts accountId and cursor", async () => {
+    const ids = await seedWorkspaceAndUser();
+    const accountId = await seedAccount({
+      workspaceId: ids.workspaceId,
+      accountGroupId: await seedAccountGroup(ids.workspaceId),
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/transactions?accountId=${accountId}&cursor=2026-03-01`,
+      headers: authHeaders(app, ids),
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    // Pending rows only come back on the first page (no cursor).
+    assert.deepEqual(res.json<{ pending: unknown[] }>().pending, []);
+  });
+
+  it("rejects a malformed accountId or cursor with 400", async () => {
+    const headers = authHeaders(app, await seedWorkspaceAndUser());
+    for (const qs of ["accountId=not-a-uuid", "cursor=yesterday"]) {
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/transactions?${qs}`,
+        headers,
+      });
+      assert.equal(res.statusCode, 400, qs);
+      assert.equal(res.json<{ error: string }>().error, "Validation failed");
+    }
+  });
+});
