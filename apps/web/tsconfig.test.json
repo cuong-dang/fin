@@ -1,0 +1,10 @@
+{
+  // Type-checks the `*.test.ts` files, which run under Node via
+  // `tsx --test`. Same settings as tsconfig.json plus Node's types.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"]
+  },
+  "include": ["src/**/*.test.ts"],
+  "exclude": []
+}

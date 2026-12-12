@@ -912,3 +912,48 @@ describe("runCategoryTag — refund handling (regression for missing refund-awar
     assert.equal(march.buckets.length, 0);
   });
 });
+
+describe("runCategoryTag — pending transactions", () => {
+  beforeEach(truncateAll);
+
+  it("leaves a pending refund out until it posts", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const groceries = await seedCategory(workspaceId, "Groceries", "expense");
+
+    const originalId = await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-15",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(50) }],
+      lines: [{ categoryId: groceries, amount: usd(50) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: null,
+      type: "refund",
+      refundedTransactionId: originalId,
+      legs: [{ accountId: checking, amount: usd(30) }],
+      lines: [{ categoryId: groceries, amount: usd(30) }],
+    });
+
+    const res = await runCategoryTag(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        direction: "expense",
+        ...WINDOW,
+      },
+      workspaceId,
+    );
+    assert.deepEqual(res.buckets, [{ period: "2026-03", [groceries]: 50 }]);
+  });
+});

@@ -27,8 +27,8 @@ Friction points other personal-finance apps make you live with —
 
 - **Credit cards with limit tracking.** CC accounts carry a credit
   limit and default pay-from account; the sidebar shows a live
-  remaining-limit bar (incl. pending) shifting green → red. Payments
-  are real transfers underneath.
+  remaining-limit bar (incl. pending) shifting teal → yellow → red.
+  Payments are real transfers underneath.
 
   <img alt="Credit-card limit progress bar in the sidebar" src="docs/screenshots/credit-cards.png" width="300">
 
@@ -41,15 +41,15 @@ Friction points other personal-finance apps make you live with —
   <img alt="Loan account with amortization template + payment form" src="docs/screenshots/loans.png" width="300">
 
 - **First-class refunds.** Refunds are their own transaction type linked
-  back to the original. One click from any expense, per-line refund amounts.
-  Analytics net the refund against the original tx's date. Net worth doesn't
-  show a dip-and-rebound. The list row reads `↶ Refund of Whole Foods` and
-  links back to the original.
+  back to the original. One click from any posted expense, per-line refund
+  amounts. Analytics net the refund against the original tx's date. Net
+  worth doesn't show a dip-and-rebound. The list row reads
+  `↶ Refund of Whole Foods`.
 
   <img alt="Refund flow" src="docs/screenshots/refunds.png" width="300">
 
 - **Budgets with pace-aware progress bars.** Per-category or
-  per-subcategory caps on weekly/monthly/yearly cycles, each rendered
+  per-subcategory caps on daily/weekly/monthly/yearly cycles, each rendered
   as a progress bar with a "where you should be" tick and over/under
   pace caption (teal → yellow → red). Sibling subcategory budgets roll
   up into a synthetic parent row; pick any budget for a 12-cycle
@@ -57,20 +57,26 @@ Friction points other personal-finance apps make you live with —
 
   <img alt="Budgets with pace-aware progress bars." src="docs/screenshots/budgets.png" width="300">
 
-- **Analytics — three charts, distinct questions:**
-  - **Cash flow** — money leaving / entering everyday accounts each
+- **Analytics — five charts, distinct questions:**
+  - **Cashflow pace** — running total of money out (or in) so far
+    this period against the same point in earlier ones: this week vs.
+    the two before it, this month vs. last month and the same month
+    last year, this year vs. last year.
+  - **Cashflow** — money leaving / entering everyday accounts each
     period. Loan payments count; loan-financed purchases don't show
     up until you pay the loan. Toggle Out / In / Net; drill by
     category or by individual loan / bill.
 
     <img alt="Cash flow chart — Out/In/Net with drill" src="docs/screenshots/cash-flow-chart.png" width="600">
 
-  - **By category & tag** — where money goes, _including_ big-ticket
-    items financed by loans on the day you bought them. Filter by
-    tag, drill into subcategories.
+  - **By category & tag (trend)** — where money goes, _including_
+    big-ticket items financed by loans on the day you bought them.
+    Filter by tag, drill into subcategories.
 
     <img alt="By-category-and-tag chart" src="docs/screenshots/category-tag-chart.png" width="600">
 
+  - **By category & tag (period)** — the same breakdown as ranked
+    totals for the current day, week, month or year.
   - **Net worth** — assets above zero, liabilities below, net line on
     top.
 
@@ -82,22 +88,26 @@ Friction points other personal-finance apps make you live with —
   movements) and _lines_ (category splits) as separate tables —
   splits, transfers, and adjustments share one shape, no per-type
   special cases.
-- **Signed `bigint` minor units.** No floats anywhere. Display goes
-  through `Intl.NumberFormat`, which knows each ISO 4217 currency's
-  decimal count.
+- **Signed `bigint` minor units.** Amounts are parsed, stored and
+  summed as integers — no floats. Display goes through
+  `Intl.NumberFormat`, which knows each ISO 4217 currency's decimal
+  count.
 - **Calendar dates, no timezone.** `transactions.date` is Postgres
   `DATE` as `"YYYY-MM-DD"` strings — April 4 stays April 4 anywhere.
 - **Multi-currency, single-currency-per-account.** Account currency
-  is immutable; leg currency derives from the account, line currency
-  is stored separately for FX transfers.
+  is immutable; leg currency derives from the account. Line currency
+  is stored per line, ready for FX, but cross-currency transfers
+  aren't supported yet.
 - **Workspaces with strict per-mutation ownership.** Auto-provisioned
   "Personal" on first sign-in; every mutation runs through `findOwned`
   to verify the row belongs to the caller's workspace. Multi-member
   workspaces are scaffolded but the invite UI isn't wired yet.
 - **Soft-delete reference entities, hard-delete transactions.**
-  Accounts / categories / tags / bills / loans carry `deleted_at` with
-  active-only unique indexes, so old txs still resolve names. Txs
-  themselves hard-delete cleanly — balances re-derive from legs.
+  Account groups / accounts / categories / subcategories / bills /
+  loans / budgets carry `deleted_at` (unique indexes cover active rows
+  only), so old txs still resolve names. Txs themselves
+  hard-delete cleanly — balances re-derive from legs. Tags hard-delete
+  too; tagged lines just lose the tag.
 - **Tags as many-to-many on lines.** Same shape on bill and loan
   default-line templates, so template-generated payments inherit
   tags. Upserted by name at write time.
@@ -135,16 +145,10 @@ drizzle/       Generated migrations
 
 ## Getting started
 
-```bash
-pnpm install
-pnpm db:up                  # start Postgres in Docker
-pnpm db:migrate             # apply migrations
-pnpm dev                    # starts server (:3001) + web (:5173)
-```
+You'll need Node 22.12+, pnpm 10, and Docker (for the local Postgres and
+the server tests).
 
-Visit `http://localhost:5173` and sign in with Google.
-
-You'll need a `.env.local` at the repo root with:
+Create a `.env.local` at the repo root:
 
 ```
 DATABASE_URL=postgres://fin:fin@localhost:5432/fin
@@ -154,8 +158,20 @@ AUTH_GOOGLE_SECRET=...
 WEB_ORIGIN=http://localhost:5173   # optional, this is the default
 ```
 
-On first sign-in the server auto-provisions your user row and a default
-"Personal" workspace.
+`AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` come from a Google OAuth client;
+add `http://localhost:3001/api/auth/google/callback` to its authorized
+redirect URIs. Then:
+
+```bash
+pnpm install
+pnpm db:up                  # start Postgres in Docker
+pnpm db:migrate             # apply migrations
+pnpm dev                    # starts server (:3001) + web (:5173)
+```
+
+Visit `http://localhost:5173` and sign in with Google. On first sign-in
+the server auto-provisions your user row and a default "Personal"
+workspace.
 
 ### Demo data
 
@@ -178,7 +194,8 @@ workspaces, and memberships are preserved.
 - `pnpm dev:server` / `pnpm dev:web` — one at a time
 - `pnpm build` — build both apps
 - `pnpm typecheck` — tsc across the monorepo
-- `pnpm test` — run all test suites under `apps/**`
+- `pnpm test` — server and web test suites (the server's needs Docker:
+  it runs against a throwaway Postgres container)
 - `pnpm lint` — ESLint across the repo
 - `pnpm knip` — audit for unused files / exports / deps
 - `pnpm format` / `pnpm format:check` — Prettier
@@ -209,6 +226,9 @@ One-time wiring after the first deploy:
 
 Database stays wherever you already host Postgres (e.g.
 [Neon](https://neon.tech)); point `DATABASE_URL` on fin-api at it.
+Render doesn't run migrations, so apply new ones yourself when you
+deploy them: `DATABASE_URL=<production url> pnpm db:migrate` (an
+exported `DATABASE_URL` wins over `.env.local`).
 
 ## API shape
 
@@ -219,12 +239,15 @@ Authorization: Bearer <token>
 X-Workspace-Id:    <active-workspace-id>
 ```
 
-`/api/auth/*` is JWT-only; everything else requires both.
+`GET /api/auth/me` needs only the bearer token; the Google sign-in
+routes and `/health` need neither. Everything else requires both.
 
 ```
+GET              /health                          → { ok: true }
+
 GET              /api/auth/google/start           → 302 to Google
 GET              /api/auth/google/callback        → 302 to web with #token=…
-GET              /api/auth/me                     → { user, groups }
+GET              /api/auth/me                     → { user, workspaces }
 
 GET|POST         /api/account-groups
 PATCH|DELETE     /api/account-groups/:id
@@ -234,7 +257,7 @@ GET|PATCH|DELETE /api/accounts/:id
 POST             /api/accounts/:id/archive
 POST             /api/accounts/:id/unarchive
 
-GET|POST         /api/transactions              (?accountId= to filter)
+GET|POST         /api/transactions              (?accountId= to filter, ?cursor= for older days)
 GET|PATCH|DELETE /api/transactions/:id
 PATCH            /api/transactions/:id/adjustment
 POST             /api/transactions/:id/process
