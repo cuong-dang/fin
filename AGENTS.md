@@ -40,10 +40,13 @@ Google OAuth → server-minted JWT → bearer token. No cookies.
 
 ## Validation
 
-Every request/response body is a Zod schema from `@fin/schemas`.
-Server routes do `body = fooBody.parse(req.body)`. Don't redefine
-schemas in the route — add to the shared package. If you feel tempted
-to `z.string().min(1)` in a route, you're about to duplicate.
+Every request body, query string and path param is a Zod schema from
+`@fin/schemas`, including ones only the server parses: a future mobile
+client has to match them too. Response shapes are TS types in the same
+package. Routes parse with `fooBody.parse(req.body)`,
+`fooQuery.parse(req.query)` and `idParam.parse(req.params)`. Don't
+define schemas in the route — add to the shared package. If you feel
+tempted to `z.string().min(1)` in a route, you're about to duplicate.
 
 ## Money
 
