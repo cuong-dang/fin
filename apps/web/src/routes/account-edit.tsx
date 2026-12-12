@@ -142,7 +142,11 @@ function EditForm({
         error={mutation.error ? (mutation.error as Error).message : null}
         groups={groups}
         initialValues={initialValues}
-        mode={{ kind: "edit", onSubmit: (body) => mutation.mutate(body) }}
+        mode={{
+          kind: "edit",
+          accountId: account.id,
+          onSubmit: (body) => mutation.mutate(body),
+        }}
         pending={mutation.isPending}
         submitLabel="Save"
         tags={tags}

@@ -6,6 +6,7 @@ import { formatMoneyPlain } from "@/lib/money";
 
 import type {
   Account,
+  AccountPicker,
   Bill,
   BillType,
   CategoryWithSubs,
@@ -216,36 +217,34 @@ export function TransactionForm({
     categoryKindForType === null
       ? []
       : categories.filter((c) => c.kind === categoryKindForType);
-  // Archived loans are excluded from new selection but preserved if
-  // they're the currently-picked value (so editing an old tx that
-  // referenced a since-archived loan doesn't blank out its picker).
-  const isSelectableLoan = (a: Account) =>
-    a.type === "loan" &&
-    (a.archivedAt === null ||
+  // Archived accounts are out of every picker until unarchived, except
+  // the one already picked, so editing an old transaction doesn't blank
+  // its picker.
+  const selectable = accounts.filter(
+    (a) =>
+      a.archivedAt === null ||
       a.id === accountId ||
-      a.id === destinationAccountId);
+      a.id === destinationAccountId,
+  );
 
-  // Source-account filter:
-  //   - Transfer: All accounts. Targets must be checking/savings.
-  //   - Payment > Credit card: source must be checking/savings.
-  //   - Payment > Loan: source can be checking/savings or credit_card.
-  //   - Other (expense/income): all account types — a CC charge is an
-  //     expense from the CC, a refund/credit is income to it. Archived
-  //     loans are hidden here (e.g., BNPL that's been paid off).
-  const sourceAccountPool =
-    type === "payment" && paymentKind === "creditCard"
-      ? accounts.filter((a) => a.type === "checking_savings")
-      : type === "payment" && paymentKind === "loan"
-        ? accounts.filter((a) => a.type !== "loan")
-        : accounts.filter((a) => a.type !== "loan" || isSelectableLoan(a));
-  const sourceAccounts = sourceAccountPool.filter(
+  // Source and transfer-to pickers offer every account; which ones they
+  // list before "Show all accounts" is up to Settings › Account pickers.
+  // Card, loan and bill payments share the Payment from list. Only the
+  // card and loan being paid are picked by type.
+  const sourcePicker: AccountPicker =
+    type === "expense"
+      ? "expense"
+      : type === "income"
+        ? "income"
+        : type === "transfer"
+          ? "transfer_from"
+          : "payment_from";
+  const sourceAccounts = selectable.filter(
     (a) => a.id !== destinationAccountId,
   );
-  const destinationAccounts = accounts
-    .filter((a) => a.type === "checking_savings")
-    .filter((a) => a.id !== accountId);
-  const ccAccounts = accounts.filter((a) => a.type === "credit_card");
-  const loanAccounts = accounts.filter(isSelectableLoan);
+  const destinationAccounts = selectable.filter((a) => a.id !== accountId);
+  const ccAccounts = selectable.filter((a) => a.type === "credit_card");
+  const loanAccounts = selectable.filter((a) => a.type === "loan");
   const allTagNames = tags.map((t) => t.name);
 
   function handleTypeChange(newType: TxType) {
@@ -414,6 +413,9 @@ export function TransactionForm({
         {!paymentEntityMissing && (
           <>
             <AccountSelect
+              // A new tab starts from its own short list. Keyed by tab,
+              // not picker: the payment kinds share a picker.
+              key={type === "payment" ? `payment-${paymentKind}` : type}
               accounts={sourceAccounts}
               label={
                 type === "transfer" ||
@@ -422,6 +424,7 @@ export function TransactionForm({
                   ? "From Account"
                   : "Account"
               }
+              picker={sourcePicker}
               required
               value={accountId}
               onChange={handleAccountChange}
@@ -431,6 +434,7 @@ export function TransactionForm({
               <AccountSelect
                 accounts={destinationAccounts}
                 label="To Account"
+                picker="transfer_to"
                 required
                 value={destinationAccountId}
                 onChange={handleDestinationChange}

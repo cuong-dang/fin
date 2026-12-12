@@ -49,7 +49,12 @@ export type InitialAccountValues = {
 // body shape that matches its mutation. Avoids casts at the call site.
 type Mode =
   | { kind: "new"; onSubmit: (body: CreateAccountBody) => void }
-  | { kind: "edit"; onSubmit: (body: UpdateAccountBody) => void };
+  | {
+      kind: "edit";
+      /** The account being edited, kept out of its own pay-from picker. */
+      accountId: string;
+      onSubmit: (body: UpdateAccountBody) => void;
+    };
 
 const EMPTY_VALUES: InitialAccountValues = {
   type: "checking_savings",
@@ -140,10 +145,15 @@ export function AccountForm({
     setNewGroupName(name);
   };
 
-  const checkingAccounts = allAccounts.filter(
-    (a) => a.type === "checking_savings",
+  // A card's or loan's default pay-from pre-fills its payment's source,
+  // so it comes from the Payment from list. Archived accounts are left
+  // out unless already picked, and an account can't pay itself.
+  const selfId = mode.kind === "edit" ? mode.accountId : null;
+  const payFromAccounts = allAccounts.filter(
+    (a) =>
+      a.id !== selfId &&
+      (a.archivedAt === null || a.id === defaultPayFromAccountId),
   );
-  const loanPayFromAccounts = allAccounts.filter((a) => a.type !== "loan");
 
   const handleSubmit: ComponentProps<"form">["onSubmit"] = (e) => {
     e.preventDefault();
@@ -265,7 +275,7 @@ export function AccountForm({
           <CcFields
             creditLimit={creditLimit}
             defaultPayFromAccountId={defaultPayFromAccountId}
-            payFromAccounts={checkingAccounts}
+            payFromAccounts={payFromAccounts}
             setCreditLimit={setCreditLimit}
             setDefaultPayFromAccountId={setDefaultPayFromAccountId}
           />
@@ -277,7 +287,7 @@ export function AccountForm({
             defaultPayFromAccountId={defaultPayFromAccountId}
             frequency={frequency}
             lines={loanLines}
-            payFromAccounts={loanPayFromAccounts}
+            payFromAccounts={payFromAccounts}
             setAmountPerPeriod={setAmountPerPeriod}
             setDefaultPayFromAccountId={setDefaultPayFromAccountId}
             setFrequency={setFrequency}

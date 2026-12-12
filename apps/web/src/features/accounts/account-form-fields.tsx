@@ -63,6 +63,7 @@ export function CcFields({
           allowNone
           description="Pre-fills the source account when paying this card."
           label="Default pay-from account"
+          picker="payment_from"
           value={defaultPayFromAccountId}
           onChange={setDefaultPayFromAccountId}
         />
@@ -132,6 +133,7 @@ export function LoanPlanFields({
           allowNone
           description="Pre-fills the source when paying this loan."
           label="Default pay-from account"
+          picker="payment_from"
           value={defaultPayFromAccountId}
           onChange={setDefaultPayFromAccountId}
         />

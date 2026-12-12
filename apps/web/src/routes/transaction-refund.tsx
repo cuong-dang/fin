@@ -1,3 +1,4 @@
+import { AccountSelect } from "@/components/account-select";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
 import { primaryLabel } from "@/features/transactions/tx-display";
@@ -17,7 +18,6 @@ import {
   Card,
   Checkbox,
   Group,
-  Select,
   Stack,
   Text,
   TextInput,
@@ -175,11 +175,17 @@ function RefundForm({
             </Stack>
           </Card>
 
-          <Select
-            data={accounts.map((a) => ({ value: a.id, label: a.name }))}
+          <AccountSelect
+            accounts={accounts.filter(
+              (a) => a.archivedAt === null || a.id === accountId,
+            )}
             label="Refund to"
+            // Refunds land where you spend, so this lists the Expense
+            // picker's accounts.
+            picker="expense"
+            required
             value={accountId}
-            onChange={(v) => v && setAccountId(v)}
+            onChange={setAccountId}
           />
 
           <Checkbox
