@@ -256,7 +256,7 @@ describe("refunds and pending expenses", () => {
     });
   });
 
-  it("won't mark an expense with refunds pending, but allows other edits", async () => {
+  it("won't move an expense with refunds back to pending, but allows other edits", async () => {
     const w = await seedWorld("2026-03-15");
     await seedTransaction({
       workspaceId: w.ids.workspaceId,
