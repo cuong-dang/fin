@@ -46,6 +46,11 @@ import {
 } from "drizzle-orm";
 
 import { db, schema } from "../db/index.js";
+import {
+  effectiveDate,
+  effectiveDateExpr,
+  originalTx,
+} from "./effective-date.js";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -119,10 +124,9 @@ type Row = {
   _sortKey?: string;
 };
 
-// Inclusive date-range filter. Pass `effectiveDateExpr` when the
-// handler needs refund-aware bucketing (refunds attribute to their
-// original tx's date); pass `schema.transactions.date` for the raw
-// posting date. `between` is column-generic at the type level but
+// Inclusive date-range filter. Every handler passes `effectiveDateExpr`
+// (NULL for pending rows, so they fall out here; a refund's original's
+// date otherwise). `between` is column-generic at the type level but
 // only cares about SQL shape at runtime — SQLWrapper covers both
 // `PgColumn` and `SQL<…>` instances.
 function inDateRange(start: string, end: string, col: SQLWrapper): SQL {
@@ -131,18 +135,11 @@ function inDateRange(start: string, end: string, col: SQLWrapper): SQL {
 
 // ─── Refund-aware helpers ─────────────────────────────────────────────────
 
-// Aliased `transactions` self-join target. A handler that needs the
-// original-tx date does:
+// `originalTx` and `effectiveDateExpr` (lib/effective-date.ts) give
+// every chart the same date rule: pending rows count nowhere, and a
+// posted refund counts on its original's date. A handler joins
 //   .leftJoin(originalTx, eq(originalTx.id, schema.transactions.refundedTransactionId))
-// then reads `effectiveDateExpr` for grouping / filtering.
-const originalTx = aliasedTable(schema.transactions, "original_tx");
-
-// Refund txs attribute their period to the ORIGINAL tx's date, not
-// their own posting date. For non-refund rows the FK is NULL and the
-// COALESCE picks the row's own `date`. This is the single expression
-// every refund-aware chart uses for date truncation and the
-// inDateRange filter.
-const effectiveDateExpr = sql<string>`COALESCE(${originalTx.date}, ${schema.transactions.date})`;
+// once, then uses `effectiveDateExpr` for truncation and inDateRange.
 
 // Refund txs never carry `bill_id` themselves (only expenses do), so a
 // refund of a bill charge inherits the bill through its original tx.
@@ -216,8 +213,8 @@ function buildCashFlowCtx(
 
   const fmtLit = sql.raw(`'${PERIOD_FORMAT[granularity]}'`);
   // All cash-flow buckets use the effective date (original tx's date
-  // for refunds, posting date otherwise). Handlers must JOIN
-  // `originalTx` once for this expression to resolve.
+  // for refunds, posting date otherwise, NULL while pending). Handlers
+  // must JOIN `originalTx` once for this expression to resolve.
   const truncExpr = truncExprFor(granularity, effectiveDateExpr);
 
   return {
@@ -953,8 +950,9 @@ function buildCategoryTagCtx(
   // Refund-aware bucketing: refund lines attribute to the original
   // tx's date (so a January refund of a December expense lands in
   // December), and contribute as signed-negative so they cancel the
-  // original expense line in the same category bucket. Handler must
-  // JOIN `originalTx` for `effectiveDateExpr` to resolve.
+  // original expense line in the same category bucket. Pending rows,
+  // refunds included, don't count until they post. Handler must JOIN
+  // `originalTx` for `effectiveDateExpr` to resolve.
   const truncExpr = truncExprFor(granularity, effectiveDateExpr);
 
   // Multi-tag filter (OR / union):
@@ -1174,6 +1172,12 @@ async function fetchNetWorthRows(ctx: NetWorthCtx): Promise<NetWorthRow[]> {
     periodExpr,
   } = ctx;
 
+  // The date each leg counts on: NULL while pending (dropped below),
+  // and a refund's leg on its original's date, so net worth doesn't dip
+  // and rebound for what was ultimately a wash. The LEFT JOIN leaves
+  // `orig` NULL for non-refund rows.
+  const legDate = effectiveDate(sql`t.date`, sql`orig.date`);
+
   return db.execute<NetWorthRow>(sql`
     WITH bucket_legs AS (
       SELECT
@@ -1182,12 +1186,7 @@ async function fetchNetWorthRows(ctx: NetWorthCtx): Promise<NetWorthRow[]> {
           ELSE 'liabilities'
         END AS bucket,
         legs.amount,
-        -- Refunds attribute their cash movement to the ORIGINAL tx's
-        -- date, not their own posting date. This keeps net-worth from
-        -- dipping and rebounding for what was ultimately a wash. The
-        -- LEFT JOIN leaves \`orig.date\` NULL for non-refund rows, so
-        -- the COALESCE collapses to \`t.date\` (the row's own date).
-        COALESCE(orig.date, t.date) AS date
+        ${legDate} AS date
       FROM ${schema.transactionLegs} legs
       JOIN ${schema.transactions} t ON t.id = legs.transaction_id
       LEFT JOIN ${schema.transactions} orig ON orig.id = t.refunded_transaction_id
@@ -1198,7 +1197,7 @@ async function fetchNetWorthRows(ctx: NetWorthCtx): Promise<NetWorthRow[]> {
         AND a.deleted_at IS NULL
         AND a.exclude_from_net_worth = false
         AND a.currency = ${currency}
-        AND COALESCE(orig.date, t.date) IS NOT NULL
+        AND ${legDate} IS NOT NULL
     ),
     first_leg AS (
       SELECT MIN(date) AS d FROM bucket_legs

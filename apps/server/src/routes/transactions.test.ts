@@ -195,3 +195,99 @@ describe("GET /api/transactions query", () => {
     }
   });
 });
+
+// A refund counts on its original's date, so a posted refund must never
+// point at a pending expense: it would count alone, on its own date.
+describe("refunds and pending expenses", () => {
+  let app: TestApp;
+  before(async () => {
+    app = await buildTestApp();
+  });
+  after(() => app.close());
+  beforeEach(truncateAll);
+
+  async function seedWorld(originalDate: string | null) {
+    const ids = await seedWorkspaceAndUser();
+    const checking = await seedAccount({
+      workspaceId: ids.workspaceId,
+      accountGroupId: await seedAccountGroup(ids.workspaceId),
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const groceries = await seedCategory(
+      ids.workspaceId,
+      "Groceries",
+      "expense",
+    );
+    const original = await seedTransaction({
+      workspaceId: ids.workspaceId,
+      userId: ids.userId,
+      date: originalDate,
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(100) }],
+      lines: [{ categoryId: groceries, amount: usd(100) }],
+    });
+    return {
+      ids,
+      headers: authHeaders(app, ids),
+      checking,
+      groceries,
+      original,
+    };
+  }
+
+  it("rejects refunding a pending expense with 422", async () => {
+    const w = await seedWorld(null);
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/transactions",
+      headers: w.headers,
+      payload: {
+        type: "refund",
+        accountId: w.checking,
+        date: "2026-05-10",
+        refundedTransactionId: w.original,
+        lines: [{ amount: "40.00", categoryId: w.groceries }],
+      },
+    });
+    assert.equal(res.statusCode, 422, res.body);
+    assert.deepEqual(res.json(), {
+      error: "Only completed expenses can be refunded",
+    });
+  });
+
+  it("won't mark an expense with refunds pending, but allows other edits", async () => {
+    const w = await seedWorld("2026-03-15");
+    await seedTransaction({
+      workspaceId: w.ids.workspaceId,
+      userId: w.ids.userId,
+      date: "2026-05-10",
+      type: "refund",
+      refundedTransactionId: w.original,
+      legs: [{ accountId: w.checking, amount: usd(40) }],
+      lines: [{ categoryId: w.groceries, amount: usd(40) }],
+    });
+    const patch = (fields: { pending: true } | { date: string }) =>
+      app.inject({
+        method: "PATCH",
+        url: `/api/transactions/${w.original}`,
+        headers: w.headers,
+        payload: {
+          type: "expense",
+          accountId: w.checking,
+          ...fields,
+          lines: [{ amount: "120.00", categoryId: w.groceries }],
+        },
+      });
+
+    const toPending = await patch({ pending: true });
+    assert.equal(toPending.statusCode, 422, toPending.body);
+    assert.deepEqual(toPending.json(), {
+      error:
+        "This expense has refunds linked to it. Delete the refunds before marking it pending.",
+    });
+
+    const redated = await patch({ date: "2026-03-16" });
+    assert.equal(redated.statusCode, 204, redated.body);
+  });
+});

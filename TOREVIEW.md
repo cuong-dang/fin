@@ -7,13 +7,15 @@ numbers are as of 2026-12-11.
 Already handled elsewhere, so not repeated here:
 
 - **Fixed in PR #6** — #1 account-group delete guard, #2 the same new
-  tag on several lines, #5 bill-refund bucket, #11 float parsing in
+  tag on several lines, #4 pending refunds (pending rows now count
+  nowhere until they post), #5 bill-refund bucket, #11 float parsing in
   `parseMoney`, float math in the `MoneyField` calculator, route-local
   Zod schemas, stale `AGENTS.md`.
+- **Decided** — net worth dates a refund by its original, like the
+  charts and budgets do, so it never dips and rebounds.
 - **Deferred to [TODO.md](TODO.md)** — #3 input errors surfacing as
   500s (including impossible dates, a non-UUID workspace header,
-  Fastify's 4xx messages and amount overflow) and #4 pending refunds
-  (including the net-worth backdating question).
+  Fastify's 4xx messages and amount overflow).
 
 ## Bugs — medium
 
@@ -124,14 +126,14 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
 
 ## Design improvements
 
-- **A. Define the refund rules once.** The refund sign flip, the join
-  to the original transaction and the effective date are repeated
-  across `apps/server/src/lib/analytics.ts` and the budgets code, which
-  keeps its own copy (`apps/server/src/routes/budgets.ts:342`). Bugs #4
-  and #5 were those copies drifting apart; PR #6 shared the bill rule
-  inside `analytics.ts` only. One SQL view of posted legs and lines,
-  exposing effective date, signed amount and effective bill, would let
-  #4 be fixed in one place and remove a lot of repeated SQL.
+- **A. Define the refund rules once.** PR #6 shared the effective date
+  (`apps/server/src/lib/effective-date.ts`) and, inside `analytics.ts`
+  only, the bill rule. The sign flip is still repeated:
+  `refundAwareLineSum` (`apps/server/src/lib/analytics.ts:155`) and the
+  budgets code's own copy (`apps/server/src/routes/budgets.ts:341`).
+  Bugs #4 and #5 were copies like these drifting apart. One SQL view of
+  posted legs and lines, exposing effective date, signed amount and
+  effective bill, would remove the rest of the repeated SQL.
 - **B. Make pending a status, not `date IS NULL`.** Using the date as
   the pending flag loses the real date: processing a pending
   transaction stamps the client's "today". It also ties day ordering to
@@ -150,10 +152,10 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
   `amount > 0`, a credit limit only on cards, `loan_id` only on loans.
   A trigger or a periodic check could cover legs and lines balancing.
 - **E. Route tests across the API.** Route tests now exist for account
-  groups, accounts, bills, budgets and transactions (helpers in
-  `apps/server/src/test/http.ts`), but only for a handful of cases.
-  Categories, tags, analytics and auth have none. Typed errors are part
-  of #3 in `TODO.md`.
+  groups, accounts, analytics, bills, budgets and transactions (helpers
+  in `apps/server/src/test/http.ts`), but only for a handful of cases.
+  Categories, tags and auth have none. Typed errors are part of #3 in
+  `TODO.md`.
 - **F. Harden auth.**
   - Identify users by Google's account id (`sub`) and require a
     verified email. Today sign-in keys on the email alone
@@ -196,14 +198,11 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
   past the currency's decimals half away from zero (`"1.005"` USD →
   $1.01), and so does the calculator. Rejecting them with a 400 is
   stricter, but needs the typed errors from #3 in `TODO.md` first.
-- **Refunds in net worth** — see "Also worth deciding: net-worth
-  backdating" in `TODO.md`.
 
 ## Suggested order
 
 1. One-liners: #9, #10, the `excludeFromNetWorth` reset and the
    leftover ` */`.
 2. #7 and #8 (small, user-visible), then #6.
-3. A before tackling #4 in `TODO.md`: with one shared definition, the
-   pending-refund fix lands in one place.
-4. Decide whether B or C is worth a migration.
+3. Decide whether A is still worth it, and whether B or C is worth a
+   migration.

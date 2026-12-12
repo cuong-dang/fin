@@ -72,7 +72,10 @@ regardless of viewer tz.
 
 - Nullable `date` on `transactions` = **pending**. See the pending
   transaction feature (server list query splits pending vs completed;
-  `/:id/process` flips it).
+  `/:id/process` flips it). Pending rows count nowhere until they
+  post: not in charts, budgets, net worth, running balances or account
+  balances. The only figures that include them are the sidebar's
+  "avail" line and a card's credit-left bar.
 - "Today" for a user-initiated action = `localDateKey(new Date())` on
   the client, always sent to the server. The server never fabricates
   a date — only the client knows the user's local tz. Required fields
@@ -90,6 +93,13 @@ regardless of viewer tz.
   2 legs (− / +), no lines, except loan payments, whose lines
   categorize interest / fees and shrink the destination leg to the
   principal. Adjustment: 1 leg, no lines.
+- A posted refund counts on its original's date everywhere — charts,
+  budgets and net worth — as if the refunded part had never been
+  charged; only the account register shows it on its own date. One
+  definition: `effectiveDateExpr` in
+  [apps/server/src/lib/effective-date.ts]. So the original must stay
+  posted: only completed expenses can be refunded, and an expense with
+  refunds can't go back to pending (both 422).
 - Leg currency derives from the account. Line currency is stored per
   line but always matches the account today (FX transfers are
   rejected).

@@ -252,6 +252,14 @@ export const transactionRoutes: FastifyPluginAsync = async (app) => {
           .code(422)
           .send({ error: "Refunds can only target expense transactions" });
       }
+      // A refund counts on its original's date, so a pending original
+      // would leave it counting alone on its own date. The UI only
+      // offers Refund on completed expenses.
+      if (original.date === null) {
+        return reply
+          .code(422)
+          .send({ error: "Only completed expenses can be refunded" });
+      }
     }
 
     const newDate = body.pending ? null : (body.date ?? null);
@@ -322,13 +330,19 @@ export const transactionRoutes: FastifyPluginAsync = async (app) => {
         error: "Only newly created transactions can be refunds.",
       });
     }
+    const oldDate = existing.date;
+    const newDate = body.pending ? null : (body.date ?? null);
+
     // An expense with refunds attached can't change type — flipping
     // it to income/transfer would leave dangling refunds pointing at
-    // a non-expense parent and silently corrupt analytics. We let the
-    // user edit description/date/lines freely (the math may go weird
-    // if they reduce lines below refund totals, but that's their
-    // data choice); type changes are the hard line.
-    if (existing.type === "expense" && body.type !== "expense") {
+    // a non-expense parent and silently corrupt analytics. Nor can it
+    // go back to pending: its refunds count on its date, so they'd be
+    // left counting alone on their own. We let the user edit
+    // description/date/lines freely (the math may go weird if they
+    // reduce lines below refund totals, but that's their data choice).
+    const changesType = body.type !== "expense";
+    const becomesPending = oldDate !== null && newDate === null;
+    if (existing.type === "expense" && (changesType || becomesPending)) {
       const [{ refundCount }] = await db
         .select({
           refundCount: sql<number>`COUNT(*)::int`,
@@ -337,8 +351,9 @@ export const transactionRoutes: FastifyPluginAsync = async (app) => {
         .where(eq(schema.transactions.refundedTransactionId, id));
       if (refundCount > 0) {
         return reply.code(422).send({
-          error:
-            "This expense has refunds linked to it. Delete the refunds before changing its type.",
+          error: changesType
+            ? "This expense has refunds linked to it. Delete the refunds before changing its type."
+            : "This expense has refunds linked to it. Delete the refunds before marking it pending.",
         });
       }
     }
@@ -373,8 +388,6 @@ export const transactionRoutes: FastifyPluginAsync = async (app) => {
       }
     }
 
-    const oldDate = existing.date;
-    const newDate = body.pending ? null : (body.date ?? null);
     const dateChanged = oldDate !== newDate;
     const billId = body.type === "expense" ? (body.billId ?? null) : null;
 

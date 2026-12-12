@@ -1285,3 +1285,64 @@ describe("runCashFlow — bill refunds outside the outBills* dimensions", () => 
     assert.equal(march[w.power], 40, "only the plain expense");
   });
 });
+
+// Regression: a pending refund took its original's date, so it counted
+// as if it had cleared while every other pending row stayed out.
+describe("runCashFlow — pending transactions", () => {
+  beforeEach(truncateAll);
+
+  it("counts neither a pending purchase nor a pending refund until they post", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const groceries = await seedCategory(workspaceId, "Groceries", "expense");
+
+    const originalId = await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-15",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(50) }],
+      lines: [{ categoryId: groceries, amount: usd(50) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: null,
+      type: "refund",
+      refundedTransactionId: originalId,
+      legs: [{ accountId: checking, amount: usd(30) }],
+      lines: [{ categoryId: groceries, amount: usd(30) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: null,
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(20) }],
+      lines: [{ categoryId: groceries, amount: usd(20) }],
+    });
+
+    const run = (dimension: "outTop" | "outExpenses" | "net") =>
+      runCashFlow(
+        { granularity: "monthly", currency: "USD", dimension, ...WINDOW },
+        workspaceId,
+      );
+
+    // Only the posted $50 purchase counts.
+    assert.deepEqual((await run("outTop")).buckets, [
+      { period: "2026-03", expense: 50 },
+    ]);
+    assert.deepEqual((await run("outExpenses")).buckets, [
+      { period: "2026-03", [groceries]: 50 },
+    ]);
+    assert.deepEqual((await run("net")).buckets, [
+      { period: "2026-03", in: 0, out: -50, net: -50 },
+    ]);
+  });
+});

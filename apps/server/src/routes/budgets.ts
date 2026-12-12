@@ -9,7 +9,7 @@ import {
   idParam,
   updateBudgetBody,
 } from "@fin/schemas";
-import { aliasedTable, and, between, eq, isNull, sql } from "drizzle-orm";
+import { and, between, eq, isNull, sql } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 
 import { db, schema } from "../db/index.js";
@@ -19,6 +19,7 @@ import {
   type CycleWindow,
   pastCycles,
 } from "../lib/budget-cycle.js";
+import { effectiveDateExpr, originalTx } from "../lib/effective-date.js";
 import { parseMoney } from "../lib/money.js";
 
 export const budgetRoutes: FastifyPluginAsync = async (app) => {
@@ -313,10 +314,10 @@ async function findOwnedSubcategory(id: string, workspaceId: string) {
 }
 
 /**
- * Sum signed positive line amounts on transactions whose date falls
- * in `cycle`, filtered to the budget's target (category or
- * subcategory) and currency. Pending transactions (date IS NULL)
- * fall out automatically via the BETWEEN.
+ * Sum signed positive line amounts on transactions whose effective
+ * date falls in `cycle`, filtered to the budget's target (category or
+ * subcategory) and currency. Pending transactions, refunds included,
+ * fall out via the BETWEEN: their effective date is NULL.
  *
  * Returns minor units (bigint). 0 if no rows.
  */
@@ -335,11 +336,8 @@ async function sumLineAmounts(
 
   // Refund-aware sum: refund lines negate via CASE, and they
   // attribute to the ORIGINAL tx's date (so a March expense refunded
-  // in May subtracts from March's budget cycle, not May's). The self-
-  // join + COALESCE is the same pattern used by the analytics
-  // handlers.
-  const originalTx = aliasedTable(schema.transactions, "original_tx");
-  const effectiveDate = sql<string>`COALESCE(${originalTx.date}, ${schema.transactions.date})`;
+  // in May subtracts from March's budget cycle, not May's). Same date
+  // rule as the analytics handlers (`effectiveDateExpr`).
   const signedAmount = sql<string>`COALESCE(SUM(
     CASE WHEN ${schema.transactions.type} = 'refund'
       THEN -${schema.transactionLines.amount}
@@ -367,7 +365,7 @@ async function sumLineAmounts(
     .where(
       and(
         eq(schema.transactions.workspaceId, workspaceId),
-        between(effectiveDate, args.cycle.start, args.cycle.end),
+        between(effectiveDateExpr, args.cycle.start, args.cycle.end),
         eq(schema.transactionLines.currency, args.currency),
         targetFilter,
       ),
