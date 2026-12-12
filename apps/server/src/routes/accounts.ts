@@ -1,5 +1,6 @@
 import type {
   Account,
+  AccountPicker,
   LoanDefaultLine,
   RecurringFrequency,
 } from "@fin/schemas";
@@ -9,12 +10,14 @@ import {
   idParam,
   type UpdateAccountBody,
   updateAccountBody,
+  updateAccountPickersBody,
 } from "@fin/schemas";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 
 import { schema } from "../db/index.js";
 import { db } from "../db/index.js";
+import { savePickers, tickNewAccount } from "../lib/account-pickers.js";
 import { findOwned, findOwnedParent, ownedParentActive } from "../lib/authz.js";
 import { groupBy } from "../lib/collections.js";
 import { insertLoan, updateRecurringPlan } from "../lib/loans-write.js";
@@ -121,6 +124,7 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
           currency: schema.accounts.currency,
           type: schema.accounts.type,
         });
+      await tickNewAccount(tx, accountRow.id, accountRow.type);
 
       if (startingMinor !== 0n) {
         const sortKey = await nextSortKey(
@@ -377,6 +381,23 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
       .where(eq(schema.accounts.id, id));
     return reply.code(204).send();
   });
+
+  /**
+   * Settings › Account pickers save. Each listed account's ticks are
+   * replaced; accounts left out keep theirs.
+   */
+  app.put("/pickers", async (req, reply) => {
+    const body = updateAccountPickersBody.parse(req.body);
+    const saved = await db.transaction((tx) =>
+      savePickers(tx, req.auth.workspaceId, body.accounts),
+    );
+    if (!saved) {
+      return reply
+        .code(400)
+        .send({ error: "Account not found, or it's archived" });
+    }
+    return reply.code(204).send();
+  });
 };
 
 /**
@@ -440,8 +461,29 @@ async function fetchAccounts(
     .map((r) => r.loanId)
     .filter((id): id is string => id !== null);
   const linesByPlan = await fetchLoanDefaultLines(loanIds);
+  const pickersByAccount = await fetchPickers(rows.map((r) => r.id));
 
-  return rows.map((r) => rowToResponse(r, linesByPlan));
+  return rows.map((r) => rowToResponse(r, linesByPlan, pickersByAccount));
+}
+
+async function fetchPickers(
+  accountIds: string[],
+): Promise<Map<string, AccountPicker[]>> {
+  if (accountIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      accountId: schema.accountPickers.accountId,
+      picker: schema.accountPickers.picker,
+    })
+    .from(schema.accountPickers)
+    .where(inArray(schema.accountPickers.accountId, accountIds))
+    // Enum order, which is `accountPicker`'s.
+    .orderBy(schema.accountPickers.picker);
+  return groupBy(
+    rows,
+    (r) => r.accountId,
+    (r) => r.picker,
+  );
 }
 
 // Pending = date IS NULL.
@@ -517,11 +559,14 @@ async function fetchLoanDefaultLines(
 function rowToResponse(
   row: AccountRow,
   linesByPlan: Map<string, LoanDefaultLine[]>,
+  pickersByAccount: Map<string, AccountPicker[]>,
 ): Account {
   const { loanId, amountPerPeriod, frequency, archivedAt, ...rest } = row;
   return {
     ...rest,
     archivedAt: archivedAt?.toISOString() ?? null,
+    // No rows means ticked for no picker.
+    pickers: pickersByAccount.get(row.id) ?? [],
     loan: loanId
       ? {
           id: loanId,
