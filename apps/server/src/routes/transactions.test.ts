@@ -291,3 +291,69 @@ describe("refunds and pending expenses", () => {
     assert.equal(redated.statusCode, 204, redated.body);
   });
 });
+
+describe("transfers between any two accounts", () => {
+  let app: TestApp;
+  before(async () => {
+    app = await buildTestApp();
+  });
+  after(() => app.close());
+  beforeEach(truncateAll);
+
+  it("moves money out of a loan and takes cost lines on any transfer", async () => {
+    const ids = await seedWorkspaceAndUser();
+    const headers = authHeaders(app, ids);
+    const accountGroupId = await seedAccountGroup(ids.workspaceId);
+    const account = (name: string, type: "checking_savings" | "loan") =>
+      seedAccount({ workspaceId: ids.workspaceId, accountGroupId, name, type });
+    const checking = await account("Checking", "checking_savings");
+    const savings = await account("Savings", "checking_savings");
+    const loan = await account("Personal loan", "loan");
+    const fees = await seedCategory(ids.workspaceId, "Fees", "expense");
+
+    const legs = async (payload: Record<string, unknown>) => {
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/transactions",
+        headers,
+        payload: { type: "transfer", date: "2026-05-01", ...payload },
+      });
+      assert.equal(created.statusCode, 201, created.body);
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/transactions/${created.json<{ id: string }>().id}`,
+        headers,
+      });
+      return res
+        .json<EnrichedTransaction>()
+        .legs.map((l) => [l.accountName, l.amount])
+        .sort();
+    };
+
+    // A personal loan paying out into checking.
+    assert.deepEqual(
+      await legs({
+        accountId: loan,
+        destinationAccountId: checking,
+        amount: "5000.00",
+      }),
+      [
+        ["Checking", "500000"],
+        ["Personal loan", "-500000"],
+      ],
+    );
+    // A fee taken out on the way between two checking accounts.
+    assert.deepEqual(
+      await legs({
+        accountId: checking,
+        destinationAccountId: savings,
+        amount: "100.00",
+        lines: [{ amount: "2.50", categoryId: fees }],
+      }),
+      [
+        ["Checking", "-10000"],
+        ["Savings", "9750"],
+      ],
+    );
+  });
+});

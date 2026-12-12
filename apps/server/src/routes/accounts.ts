@@ -1,6 +1,5 @@
 import type {
   Account,
-  AccountType,
   LoanDefaultLine,
   RecurringFrequency,
 } from "@fin/schemas";
@@ -65,13 +64,12 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!ccValid.ok) return reply.code(400).send({ error: ccValid.error });
 
-    // Loan: pre-validate plan's pay-from (must be checking_savings or credit_card)
+    // Loan: pre-validate the plan's pay-from (any account in the workspace)
     // before opening the write tx. The plan row itself is created inside the tx.
     if (body.type === "loan" && body.defaultPayFromAccountId) {
       const { ok, error } = await validatePayFrom(
         body.defaultPayFromAccountId,
         req.auth.workspaceId,
-        ["checking_savings", "credit_card"],
       );
       if (!ok) {
         return reply.code(400).send({ error });
@@ -202,7 +200,6 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
       const { ok, error } = await validatePayFrom(
         body.defaultPayFromAccountId,
         req.auth.workspaceId,
-        ["checking_savings", "credit_card"],
       );
       if (!ok) {
         return reply.code(400).send({ error });
@@ -553,8 +550,7 @@ type AccountRow = {
   frequency: RecurringFrequency | null;
 };
 
-// Validates CC-specific fields (limit > 0, pay-from is a CASA account when
-// set).
+// Validates CC-specific fields (limit > 0, pay-from exists when set).
 async function validateCcFields(
   body: CreateAccountBody | UpdateAccountBody,
   currency: string,
@@ -566,17 +562,15 @@ async function validateCcFields(
     return { ok: false, error: "Credit limit must be positive" };
   }
   if (body.defaultPayFromAccountId) {
-    return validatePayFrom(body.defaultPayFromAccountId, workspaceId, [
-      "checking_savings",
-    ]);
+    return validatePayFrom(body.defaultPayFromAccountId, workspaceId);
   }
   return { ok: true };
 }
 
+// A default pay-from can be any account in the workspace.
 async function validatePayFrom(
   payFromId: string,
   workspaceId: string,
-  expectedTypes: AccountType[],
 ): Promise<{ ok: true; error?: never } | { ok: false; error: string }> {
   const target = await findOwnedParent(
     schema.accounts,
@@ -587,11 +581,5 @@ async function validatePayFrom(
     workspaceId,
   );
   if (!target) return { ok: false, error: "Pay-from account not found" };
-  if (!expectedTypes.includes(target.type)) {
-    return {
-      ok: false,
-      error: `Pay-from account must be a ${expectedTypes} account`,
-    };
-  }
   return { ok: true };
 }
