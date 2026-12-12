@@ -176,7 +176,7 @@ export async function seedTag(
 export type SeedTxOpts = {
   workspaceId: string;
   userId: string;
-  date: string; // YYYY-MM-DD
+  date: string | null; // YYYY-MM-DD, or null for pending
   type: "income" | "expense" | "transfer" | "adjustment" | "refund";
   description?: string;
   billId?: string;
@@ -193,9 +193,13 @@ export type SeedTxOpts = {
 
 /** Insert a transaction + its legs + its lines in one shot. sort_key
  * is allocated as `count + 1` per date — keeps it simple for tests
- * (which rarely care about within-day order). */
+ * (which rarely care about within-day order) — and is NULL for a
+ * pending row (`date: null`). */
 export async function seedTransaction(opts: SeedTxOpts): Promise<string> {
-  const sortKey = await nextSortKeyForTest(opts.workspaceId, opts.date);
+  const sortKey =
+    opts.date === null
+      ? null
+      : await nextSortKeyForTest(opts.workspaceId, opts.date);
   const [tx] = await db
     .insert(schema.transactions)
     .values({

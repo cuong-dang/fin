@@ -11,19 +11,36 @@
  * Every fold rounds to the currency's decimal count so a 99.99 ×
  * 1.07 step yields a real money amount (106.99), not 106.9893.
  *
+ * The math is exact — bigint-scaled decimals, no floats — and rounds
+ * half away from zero, the same rule as the server's `parseMoney`. So
+ * 2.01 × 0.5 gives 1.01 (as floats it came out 1.00), and committing
+ * "1.005" rounds the way the server would round it typed.
+ *
  * Pure module. UI lives in `./calculator.tsx`; this file is the only
  * source of truth for the math.
  */
 
+import { formatPlainDecimal } from "../../lib/money";
+
 type Op = "+" | "-" | "*" | "/";
+
+/**
+ * Exact decimal: `units / 10 ** scale`, so "12.5" is `{ units: 125n,
+ * scale: 1 }`. Typed operands keep the scale they were typed with — a
+ * 1.0825 tax multiplier isn't cut to 1.08 before it's applied — and
+ * fold results are rounded to the currency's decimals.
+ */
+type Decimal = { units: bigint; scale: number };
+
+const ZERO: Decimal = { units: 0n, scale: 0 };
 
 export type CalcState = {
   /**
-   * Running result folded from operators so far. `null` when nothing
-   * has been folded yet — i.e., the user has only typed an initial
-   * operand and no operator.
+   * Running result folded from operators so far, rounded to the
+   * currency's decimals. `null` when nothing has been folded yet —
+   * i.e., the user has only typed an initial operand and no operator.
    */
-  accumulator: number | null;
+  accumulator: Decimal | null;
   /** Operator waiting for its right operand. */
   pendingOp: Op | null;
   /** Operand being typed right now. May be empty between operator
@@ -104,7 +121,7 @@ export function reduce(
 export function currentValue(s: CalcState, decimals: number): string {
   if (s.currentInput !== "") return prettyOperand(s.currentInput);
   if (s.accumulator !== null)
-    return prettyOperand(formatDecimal(s.accumulator, decimals));
+    return prettyOperand(formatFixed(s.accumulator, decimals));
   return "0";
 }
 
@@ -130,8 +147,8 @@ export function displayExpression(s: CalcState): string {
 /**
  * Swap a leading ASCII hyphen for U+2212 (typographic minus) so the
  * rendered form matches the operator symbols. `currentInput` keeps
- * the ASCII version so `Number()` and the parent-side money string
- * stay standards-clean.
+ * the ASCII version so it parses as a plain decimal and the
+ * parent-side money string stays standards-clean.
  */
 function prettyOperand(s: string): string {
   return s.startsWith("-") ? "−" + s.slice(1) : s;
@@ -141,13 +158,13 @@ function prettyOperand(s: string): string {
  * Pretty form of a typed operand rounded to the currency's precision.
  * Used when stitching the operand into `displayExpr` so the chain
  * shows the actual value being folded — typing `99.999 +` under USD
- * shows `100 +`, not `99.999 +`. Uses `Number#toString()` (not
- * `toFixed`) to avoid padding integers with trailing zeros.
+ * shows `100 +`, not `99.999 +`. Drops trailing zeros (like
+ * `Number#toString()`) rather than padding integers to `100.00`.
  */
 function roundedOperand(input: string, decimals: number): string {
-  const n = Number(input);
-  if (!Number.isFinite(n)) return prettyOperand(input);
-  return prettyOperand(roundTo(n, decimals).toString());
+  const n = parseOperand(input);
+  if (n === null) return prettyOperand(input);
+  return prettyOperand(formatShort(roundDecimal(n, decimals)));
 }
 
 /**
@@ -157,10 +174,10 @@ function roundedOperand(input: string, decimals: number): string {
 export function commitValue(s: CalcState, decimals: number): string {
   // If there's a pending operation, apply it first.
   const folded = applyEquals(s, decimals);
-  const final =
-    folded.accumulator ??
-    (folded.currentInput === "" ? 0 : Number(folded.currentInput));
-  return formatDecimal(roundTo(final, decimals), decimals);
+  // A bare "−" or "." with no digits yet commits as zero, like an
+  // empty operand.
+  const final = folded.accumulator ?? parseOperand(folded.currentInput) ?? ZERO;
+  return formatFixed(final, decimals);
 }
 
 // ─── Internal transitions ────────────────────────────────────────────────
@@ -219,14 +236,14 @@ function applyOperator(s: CalcState, op: Op, decimals: number): CalcState {
   // visual chain. Show the operand as-typed (no trailing-zero padding)
   // so it matches how subsequent operands appear in the chain.
   if (s.accumulator === null) {
-    const n = Number(s.currentInput);
-    if (!Number.isFinite(n)) return s;
-    const rounded = roundTo(n, decimals);
+    const n = parseOperand(s.currentInput);
+    if (n === null) return s;
+    const rounded = roundDecimal(n, decimals);
     return {
       accumulator: rounded,
       pendingOp: op,
       currentInput: "",
-      displayExpr: `${prettyOperand(rounded.toString())} ${symbolOf(op)}`,
+      displayExpr: `${prettyOperand(formatShort(rounded))} ${symbolOf(op)}`,
       justEvaluated: false,
     };
   }
@@ -255,7 +272,7 @@ function applyEquals(s: CalcState, decimals: number): CalcState {
     return {
       accumulator: null,
       pendingOp: null,
-      currentInput: formatDecimal(s.accumulator, decimals),
+      currentInput: formatFixed(s.accumulator, decimals),
       displayExpr: "",
       justEvaluated: true,
     };
@@ -267,38 +284,36 @@ function applyEquals(s: CalcState, decimals: number): CalcState {
   return {
     accumulator: null,
     pendingOp: null,
-    currentInput: formatDecimal(fold(s, decimals), decimals),
+    currentInput: formatFixed(fold(s, decimals), decimals),
     displayExpr: "",
     justEvaluated: true,
   };
 }
 
-function fold(s: CalcState, decimals: number): number {
+function fold(s: CalcState, decimals: number): Decimal {
   if (s.accumulator === null || s.pendingOp === null) {
     // Shouldn't be reachable from applyOperator/applyEquals paths.
     throw new Error("Invariant: fold called with nothing to fold");
   }
-  const right = s.currentInput === "" ? s.accumulator : Number(s.currentInput);
-  if (!Number.isFinite(right)) return s.accumulator;
-  let raw: number;
+  const left = s.accumulator;
+  const right = parseOperand(s.currentInput);
+  // A bare "−" or "." isn't a number yet; leave the accumulator alone.
+  if (right === null) return left;
   switch (s.pendingOp) {
     case "+":
-      raw = s.accumulator + right;
-      break;
+      return roundDecimal(add(left, right), decimals);
     case "-":
-      raw = s.accumulator - right;
-      break;
+      return roundDecimal(add(left, negated(right)), decimals);
     case "*":
-      raw = s.accumulator * right;
-      break;
+      return roundDecimal(
+        { units: left.units * right.units, scale: left.scale + right.scale },
+        decimals,
+      );
     case "/":
       // Divide-by-zero → keep accumulator; UI can show an error chip.
-      // Returning the previous accumulator avoids `Infinity` polluting
-      // downstream rounding.
-      raw = right === 0 ? s.accumulator : s.accumulator / right;
-      break;
+      if (right.units === 0n) return roundDecimal(left, decimals);
+      return divide(left, right, decimals);
   }
-  return roundTo(raw, decimals);
 }
 
 function backspace(s: CalcState): CalcState {
@@ -328,7 +343,10 @@ function backspace(s: CalcState): CalcState {
     return {
       accumulator: null,
       pendingOp: null,
-      currentInput: left,
+      // `left` is display text: undo `prettyOperand`'s U+2212 so the
+      // operand (and the money string mirrored to the parent) stays a
+      // plain decimal.
+      currentInput: left.startsWith("−") ? "-" + left.slice(1) : left,
       displayExpr: "",
       justEvaluated: false,
     };
@@ -346,7 +364,7 @@ function negate(s: CalcState, decimals: number): CalcState {
     return {
       accumulator: null,
       pendingOp: null,
-      currentInput: formatDecimal(-folded, decimals),
+      currentInput: formatFixed(negated(folded), decimals),
       displayExpr: "",
       justEvaluated: true,
     };
@@ -388,13 +406,89 @@ function symbolOf(op: Op): string {
   }
 }
 
-function roundTo(n: number, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.round(n * factor) / factor;
+// ─── Exact decimal arithmetic ────────────────────────────────────────────
+
+/**
+ * Parse an operand. Empty counts as zero, like `Number("")`, so "+" on
+ * a blank calculator starts the chain from 0. A sign or point with no
+ * digits yet ("-", ".", "-.") isn't a number: null.
+ */
+function parseOperand(input: string): Decimal | null {
+  if (input === "") return ZERO;
+  const match = /^(-?)(\d*)(?:\.(\d*))?$/.exec(input);
+  if (match === null) return null;
+  const [, sign, whole, fraction = ""] = match;
+  if (whole === "" && fraction === "") return null;
+  return {
+    units: BigInt(sign + (whole || "0") + fraction),
+    scale: fraction.length,
+  };
 }
 
-function formatDecimal(n: number, decimals: number): string {
-  // toFixed handles negative zero (`-0`) too — prints "0.00" rather
-  // than "-0.00".
-  return (n === 0 ? 0 : n).toFixed(decimals);
+/**
+ * Round to `decimals` places, half away from zero (2.5 → 3, −2.5 → −3),
+ * the same rule as the server's `parseMoney`. The result has scale
+ * `decimals`, padding a shorter scale with zeros.
+ */
+function roundDecimal(x: Decimal, decimals: number): Decimal {
+  if (x.scale <= decimals) {
+    return { units: unitsAt(x, decimals), scale: decimals };
+  }
+  return {
+    units: roundedQuotient(x.units, 10n ** BigInt(x.scale - decimals)),
+    scale: decimals,
+  };
+}
+
+/** `a / b` rounded to `decimals` places. `b` must not be zero. */
+function divide(a: Decimal, b: Decimal, decimals: number): Decimal {
+  // a / b = (a.units · 10^b.scale) / (b.units · 10^a.scale). Another
+  // 10^decimals on the numerator gives the quotient in units of
+  // 10^-decimals, so a single rounding of an exact ratio does the rest.
+  let numerator = a.units * 10n ** BigInt(b.scale + decimals);
+  let denominator = b.units * 10n ** BigInt(a.scale);
+  if (denominator < 0n) {
+    numerator = -numerator;
+    denominator = -denominator;
+  }
+  return { units: roundedQuotient(numerator, denominator), scale: decimals };
+}
+
+function add(a: Decimal, b: Decimal): Decimal {
+  const scale = Math.max(a.scale, b.scale);
+  return { units: unitsAt(a, scale) + unitsAt(b, scale), scale };
+}
+
+function negated(x: Decimal): Decimal {
+  return { units: -x.units, scale: x.scale };
+}
+
+/** `x.units` restated at a scale at least `x.scale` (exact). */
+function unitsAt(x: Decimal, scale: number): bigint {
+  return x.units * 10n ** BigInt(scale - x.scale);
+}
+
+/** `n / d` rounded half away from zero. `d` must be positive. */
+function roundedQuotient(n: bigint, d: bigint): bigint {
+  const q = n / d; // truncates toward zero
+  const r = n % d; // takes the sign of n
+  if (2n * (r < 0n ? -r : r) < d) return q;
+  return n < 0n ? q - 1n : q + 1n;
+}
+
+/**
+ * Plain decimal with exactly `decimals` places, like `toFixed` but
+ * exact. Zero prints as "0.00", never "-0.00".
+ */
+function formatFixed(x: Decimal, decimals: number): string {
+  return formatPlainDecimal(roundDecimal(x, decimals).units, decimals);
+}
+
+/**
+ * Plain decimal without trailing zeros, like `Number#toString()`:
+ * 100.00 → "100", 2.50 → "2.5".
+ */
+function formatShort(x: Decimal): string {
+  const fixed = formatPlainDecimal(x.units, x.scale);
+  return fixed.includes(".") ? fixed.replace(/\.?0+$/, "") : fixed;
 }

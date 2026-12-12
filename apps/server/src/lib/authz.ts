@@ -139,16 +139,6 @@ export function ownedParentActive<
   );
 }
 
-export function isActive<T extends ActiveTableWithId>(
-  table: T,
-  id: string,
-): SQL | undefined {
-  return and(
-    eq(table.id, id),
-    table.deletedAt ? isNull(table.deletedAt) : undefined,
-  );
-}
-
 /**
  * Full select-all listing analog to `findOwned`: returns every active row
  * owned by `workspaceId`, optionally sorted. For lists that need a

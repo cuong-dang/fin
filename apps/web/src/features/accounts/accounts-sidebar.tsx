@@ -204,6 +204,8 @@ function AccountItem({
       </Stack>
     );
   } else if (isLoan) {
+    // Posted balance, like the number on the right: a pending payment
+    // doesn't count until it clears, so "Paid off" waits for the last one.
     label = (
       <Stack gap={0}>
         {nameRow}
@@ -211,7 +213,7 @@ function AccountItem({
           accountId={account.id}
           accountName={account.name}
           amountPerPeriod={BigInt(account.loan!.amountPerPeriod)}
-          balance={available}
+          balance={present}
           currency={account.currency}
           frequency={account.loan!.frequency}
         />

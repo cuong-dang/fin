@@ -134,7 +134,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    * Liabilities (credit_card + loan). Liabilities surface as negative
    * values — Recharts' stacked area splits them below zero.
    *
-   * Active accounts only. Excludes pending transactions (`date IS NULL`).
+   * Active accounts only. Excludes pending transactions (`date IS NULL`),
+   * refunds included, until they post. A posted refund counts on its
+   * original's date, so net worth doesn't dip and rebound for it.
    * Adjustments are *included* (real balance changes). Same-currency
    * transfers / CC payments / loan payments naturally net to 0 because
    * both legs land on the user's accounts.

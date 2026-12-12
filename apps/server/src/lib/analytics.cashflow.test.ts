@@ -1118,3 +1118,231 @@ describe("runCashFlow — outBills / outBillsByType refund handling", () => {
     assert.equal(may.buckets.length, 0);
   });
 });
+
+// Regression: refund rows never carry `bill_id` (the bill comes through
+// the original tx), but outTop and the outExpenses* drills keyed on the
+// refund's own NULL `bill_id`. A refunded bill charge showed +X under
+// Bills and −X under Expenses instead of netting inside Bills.
+describe("runCashFlow — bill refunds outside the outBills* dimensions", () => {
+  beforeEach(truncateAll);
+
+  async function seedBillWorld() {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const utilities = await seedCategory(workspaceId, "Utilities", "expense");
+    const power = await seedSubcategory(utilities, "Power");
+    const billId = await seedBill({
+      workspaceId,
+      name: "Electric",
+      type: "utility",
+    });
+    return { workspaceId, userId, checking, utilities, power, billId };
+  }
+
+  /** A bill charge plus a refund of part of it, both under Utilities › Power. */
+  async function seedChargeAndRefund(
+    w: Awaited<ReturnType<typeof seedBillWorld>>,
+    dates: { charge: string; refund: string },
+  ) {
+    const originalId = await seedTransaction({
+      workspaceId: w.workspaceId,
+      userId: w.userId,
+      date: dates.charge,
+      type: "expense",
+      billId: w.billId,
+      legs: [{ accountId: w.checking, amount: -usd(50) }],
+      lines: [
+        { categoryId: w.utilities, subcategoryId: w.power, amount: usd(50) },
+      ],
+    });
+    await seedTransaction({
+      workspaceId: w.workspaceId,
+      userId: w.userId,
+      date: dates.refund,
+      type: "refund",
+      refundedTransactionId: originalId,
+      legs: [{ accountId: w.checking, amount: usd(30) }],
+      lines: [
+        { categoryId: w.utilities, subcategoryId: w.power, amount: usd(30) },
+      ],
+    });
+  }
+
+  /** A plain (non-bill) expense in the same category, so a leak is visible. */
+  async function seedPlainExpense(
+    w: Awaited<ReturnType<typeof seedBillWorld>>,
+  ) {
+    await seedTransaction({
+      workspaceId: w.workspaceId,
+      userId: w.userId,
+      date: "2026-03-10",
+      type: "expense",
+      legs: [{ accountId: w.checking, amount: -usd(40) }],
+      lines: [
+        { categoryId: w.utilities, subcategoryId: w.power, amount: usd(40) },
+      ],
+    });
+  }
+
+  it("outTop nets a bill refund inside the bill bucket", async () => {
+    const w = await seedBillWorld();
+    await seedChargeAndRefund(w, {
+      charge: "2026-03-05",
+      refund: "2026-03-20",
+    });
+
+    const res = await runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension: "outTop",
+        ...WINDOW,
+      },
+      w.workspaceId,
+    );
+
+    const march = res.buckets.find((b) => b.period.startsWith("2026-03"))!;
+    assert.equal(march.bill, 20, "50 charge − 30 refund");
+    assert.equal(march.expense, undefined, "refund doesn't leak into Expenses");
+  });
+
+  it("outTop attributes a cross-period bill refund to the charge's bill bucket", async () => {
+    const w = await seedBillWorld();
+    await seedChargeAndRefund(w, {
+      charge: "2026-03-15",
+      refund: "2026-05-10",
+    });
+
+    const res = await runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension: "outTop",
+        start: "2026-03-01",
+        end: "2026-05-31",
+      },
+      w.workspaceId,
+    );
+
+    const march = res.buckets.find((b) => b.period.startsWith("2026-03"))!;
+    assert.equal(march.bill, 20, "50 charge − 30 refund, dated to March");
+    assert.equal(march.expense, undefined, "refund doesn't leak into Expenses");
+    assert.equal(
+      res.buckets.find((b) => b.period.startsWith("2026-05")),
+      undefined,
+      "nothing lands in the refund's own month",
+    );
+  });
+
+  it("outExpenses leaves the category's non-bill spending untouched", async () => {
+    const w = await seedBillWorld();
+    await seedPlainExpense(w);
+    await seedChargeAndRefund(w, {
+      charge: "2026-03-05",
+      refund: "2026-03-20",
+    });
+
+    const res = await runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension: "outExpenses",
+        ...WINDOW,
+      },
+      w.workspaceId,
+    );
+
+    const march = res.buckets.find((b) => b.period.startsWith("2026-03"))!;
+    assert.equal(march[w.utilities], 40, "only the plain expense");
+  });
+
+  it("outExpensesByCategory leaves the subcategory's non-bill spending untouched", async () => {
+    const w = await seedBillWorld();
+    await seedPlainExpense(w);
+    await seedChargeAndRefund(w, {
+      charge: "2026-03-05",
+      refund: "2026-03-20",
+    });
+
+    const res = await runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension: "outExpensesByCategory",
+        categoryId: w.utilities,
+        ...WINDOW,
+      },
+      w.workspaceId,
+    );
+
+    const march = res.buckets.find((b) => b.period.startsWith("2026-03"))!;
+    assert.equal(march[w.power], 40, "only the plain expense");
+  });
+});
+
+// Regression: a pending refund took its original's date, so it counted
+// as if it had cleared while every other pending row stayed out.
+describe("runCashFlow — pending transactions", () => {
+  beforeEach(truncateAll);
+
+  it("counts neither a pending purchase nor a pending refund until they post", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const groceries = await seedCategory(workspaceId, "Groceries", "expense");
+
+    const originalId = await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-15",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(50) }],
+      lines: [{ categoryId: groceries, amount: usd(50) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: null,
+      type: "refund",
+      refundedTransactionId: originalId,
+      legs: [{ accountId: checking, amount: usd(30) }],
+      lines: [{ categoryId: groceries, amount: usd(30) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: null,
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(20) }],
+      lines: [{ categoryId: groceries, amount: usd(20) }],
+    });
+
+    const run = (dimension: "outTop" | "outExpenses" | "net") =>
+      runCashFlow(
+        { granularity: "monthly", currency: "USD", dimension, ...WINDOW },
+        workspaceId,
+      );
+
+    // Only the posted $50 purchase counts.
+    assert.deepEqual((await run("outTop")).buckets, [
+      { period: "2026-03", expense: 50 },
+    ]);
+    assert.deepEqual((await run("outExpenses")).buckets, [
+      { period: "2026-03", [groceries]: 50 },
+    ]);
+    assert.deepEqual((await run("net")).buckets, [
+      { period: "2026-03", in: 0, out: -50, net: -50 },
+    ]);
+  });
+});

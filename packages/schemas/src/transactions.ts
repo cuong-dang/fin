@@ -128,6 +128,15 @@ export const reorderTransactionsBody = z
   .strict();
 export type ReorderTransactionsBody = z.infer<typeof reorderTransactionsBody>;
 
+// ─── List (completed rows paged by day) ───────────────────────────────────
+
+export const listTransactionsQuery = z.object({
+  accountId: z.uuid().optional(),
+  // Oldest date already seen; this page returns days strictly older than it.
+  // Absent on the first page.
+  cursor: dateString.optional(),
+});
+
 // ─── Response shapes ──────────────────────────────────────────────────────
 
 export type TxLeg = {

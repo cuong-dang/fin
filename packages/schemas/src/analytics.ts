@@ -146,7 +146,8 @@ export type CategoryTagQuery = z.infer<typeof categoryTagQuery>;
  * (checking/savings) and Liabilities (credit_card + loan, signed
  * negative). One value per period at the period's right edge —
  * `SUM(legs.amount)` for that bucket up to and including that period,
- * excluding pending transactions. Adjustments are *included* (they
+ * excluding pending transactions (refunds included) and counting a
+ * refund on its original's date. Adjustments are *included* (they
  * represent real balance changes) and same-currency transfers / CC
  * payments naturally net to zero (both legs land on the user's
  * accounts).

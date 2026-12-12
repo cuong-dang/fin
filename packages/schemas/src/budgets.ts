@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { currencyField, moneyString, optionalUuid } from "./common.js";
+import {
+  currencyField,
+  dateString,
+  moneyString,
+  optionalUuid,
+} from "./common.js";
 
 /**
  * Budget frequencies mirror the chart-page granularity toggle 1:1
@@ -49,6 +54,20 @@ export const updateBudgetBody = z
   })
   .strict();
 export type UpdateBudgetBody = z.infer<typeof updateBudgetBody>;
+
+// ─── Snapshot / history queries ──────────────────────────────────────────
+// The client always supplies its local "today" so the server doesn't
+// have to guess a timezone (matches the convention used by
+// `/api/transactions`).
+
+export const budgetSnapshotQuery = z.object({ today: dateString }).strict();
+
+export const budgetHistoryQuery = z
+  .object({
+    today: dateString,
+    cycles: z.coerce.number().int().min(1).max(60).default(12),
+  })
+  .strict();
 
 // ─── Response shapes ─────────────────────────────────────────────────────
 

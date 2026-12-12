@@ -13,5 +13,8 @@
     // the declarations to accept the imports.
     "types": ["vite/client"]
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  // Tests run under Node; tsconfig.test.json checks them with Node's
+  // types, which would otherwise leak Node globals into browser code.
+  "exclude": ["src/**/*.test.ts"]
 }
