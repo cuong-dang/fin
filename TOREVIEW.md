@@ -124,6 +124,66 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
 - **Leftover ` */`** after the bill-edit route in
   `apps/web/src/app.tsx:59`.
 
+## Refund and net-worth edge cases
+
+Found on 2026-12-11 by driving the API. A refund takes its date and its
+bill from the original, but keeps its own account, currency, category
+and tags, so it stops cancelling the purchase when those differ. The
+examples use a $100 grocery purchase on Mar 15 and a $40 refund on
+May 10.
+
+- **Refund into an account in another currency.** USD charts show the
+  full 100 and EUR charts show −40, so neither nets. The refund form
+  offers every account (`apps/web/src/routes/transaction-refund.tsx:178-184`),
+  the server doesn't compare currencies
+  (`apps/server/src/routes/transactions.ts:239-263`), and the amount is
+  read in the receiving account's currency
+  (`apps/server/src/lib/transactions-write.ts:46`). Options: only offer
+  and accept accounts in the original's currency (422 otherwise), or
+  wait for FX.
+- **Original recategorized or retagged after the refund.** Refund lines
+  copy the original's category, subcategory and tags once, when the
+  refund is created (`transaction-refund.tsx:122-138`), and refunds are
+  read-only after that. Moving the purchase to Dining leaves Dining at
+  100 and Groceries at −40. Options: link each refund line to its
+  original line and read the category and tags through it (a schema
+  change); copy edits on the original onto its refunds; or block
+  recategorizing an expense that has refunds.
+- **Financed purchase refunded to checking.** Cash flow skips spending
+  on loan accounts but counts the refund, because the account-type
+  filter checks the refund's own leg (`everydayAccountFilter`,
+  `apps/server/src/lib/analytics.ts:187`; `hasEverydayOutflow`, `:348`).
+  March shows −40 in cash flow and 60 in By category & tag. Options:
+  count a refund in cash flow only when its original counts, or keep it
+  (the cash did land in checking).
+- **Refund into an account in another group.** With cash flow filtered
+  by group, the purchase's group shows 100 and the refund's group −40;
+  both together show 60 (`accountGroupFilter`, `analytics.ts:194`).
+  Arguably right, since the money landed in the other group. Decide
+  whether the filter should follow the original's account instead.
+- Related: nothing caps a refund at the original amount (see G).
+
+### Net worth vs. the sidebar total
+
+With pending rows out of both, current net worth matches the sidebar's
+total (`apps/server/src/routes/analytics.test.ts` checks it), except in
+two cases:
+
+- **Archived accounts.** The net worth chart counts them (it skips only
+  deleted and excluded accounts, `analytics.ts:1197-1198`), but the
+  sidebar's total leaves them out
+  (`apps/web/src/features/accounts/accounts-sidebar.tsx:42-48`), and
+  archiving doesn't require a zero balance
+  (`apps/server/src/routes/accounts.ts:321`). Options: require a zero
+  balance with nothing pending to archive, or count archived accounts in
+  the sidebar total. Dropping them from the chart would erase their
+  history.
+- **Future-dated transactions.** Account balances count every dated
+  row (`apps/server/src/routes/accounts.ts:451`), including ones dated
+  after today, while the chart counts them on their date. Options:
+  reject dates after today (the client would have to send its today),
+  or treat future-dated rows like pending until their date.
+
 ## Design improvements
 
 - **A. Define the refund rules once.** PR #6 shared the effective date
@@ -204,5 +264,7 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
 1. One-liners: #9, #10, the `excludeFromNetWorth` reset and the
    leftover ` */`.
 2. #7 and #8 (small, user-visible), then #6.
-3. Decide whether A is still worth it, and whether B or C is worth a
+3. The refund and net-worth edge cases: decide each. Most become a
+   check or a filter once decided.
+4. Decide whether A is still worth it, and whether B or C is worth a
    migration.
