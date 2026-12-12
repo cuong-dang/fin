@@ -11,6 +11,7 @@ import { ChartsRoute } from "./routes/charts.js";
 import { NotFoundRoute } from "./routes/not-found.js";
 import { RequireAuth } from "./routes/require-auth.js";
 import { SettingsRoute } from "./routes/settings.js";
+import { SettingsAccountPickersRoute } from "./routes/settings-account-pickers.js";
 import { SettingsAccountsRoute } from "./routes/settings-accounts.js";
 import { SettingsBillsRoute } from "./routes/settings-bills.js";
 import { SettingsBudgetsRoute } from "./routes/settings-budgets.js";
@@ -37,6 +38,10 @@ export function App() {
         <Route element={<BillNewRoute />} path="/bills/new" />
         <Route element={<SettingsRoute />} path="/settings" />
         <Route element={<SettingsAccountsRoute />} path="/settings/accounts" />
+        <Route
+          element={<SettingsAccountPickersRoute />}
+          path="/settings/account-pickers"
+        />
         <Route
           element={<SettingsCategoriesRoute />}
           path="/settings/categories"

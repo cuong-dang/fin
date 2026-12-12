@@ -14,6 +14,12 @@ export function SettingsRoute() {
       />
       <NavLink
         component={Link}
+        description="Choose which accounts each transaction picker lists"
+        label="Account pickers"
+        to="/settings/account-pickers"
+      />
+      <NavLink
+        component={Link}
         description="Categories, subcategories, and tags"
         label="Categories & tags"
         to="/settings/categories"

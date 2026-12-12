@@ -26,6 +26,7 @@ import type {
   TransactionsListResponse,
   UpdateAccountBody,
   UpdateAccountGroupBody,
+  UpdateAccountPickersBody,
   UpdateBillBody,
   UpdateBudgetBody,
   UpdateCategoryBody,
@@ -73,6 +74,9 @@ export const archiveAccount = (id: string) =>
 
 export const unarchiveAccount = (id: string) =>
   api<void>(`/api/accounts/${id}/unarchive`, { method: "POST" });
+
+export const updateAccountPickers = (body: UpdateAccountPickersBody) =>
+  api<void>("/api/accounts/pickers", { method: "PUT", json: body });
 
 // ─── Transactions ─────────────────────────────────────────────────────────
 
