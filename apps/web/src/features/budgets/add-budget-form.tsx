@@ -81,7 +81,6 @@ export function AddBudgetForm({
         <Button
           disabled={trimmed.length === 0}
           loading={m.isPending}
-          size="xs"
           type="submit"
         >
           Add

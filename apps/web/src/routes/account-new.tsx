@@ -1,3 +1,4 @@
+import { loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { AccountForm } from "@/features/accounts/account-form";
 import {
@@ -8,7 +9,6 @@ import {
   listTags,
 } from "@/lib/endpoints";
 
-import { Alert } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 
@@ -46,9 +46,8 @@ export function AccountNewRoute() {
   ) {
     return null;
   }
-  if (groupsQ.error || accountsQ.error || categoriesQ.error || tagsQ.error) {
-    return <Alert color="red">Failed to load.</Alert>;
-  }
+  const error = loadError(groupsQ, accountsQ, categoriesQ, tagsQ);
+  if (error) return <PageLoadError error={error} title="New account" />;
 
   return (
     <PageShell title="New account" withBackLink={false}>

@@ -1,6 +1,8 @@
 import { DangerZone } from "@/components/danger-zone";
+import { loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { BillForm, type InitialBillValues } from "@/features/bills/bill-form";
+import { isNotFound } from "@/lib/api";
 import {
   cancelBill,
   deleteBill,
@@ -42,7 +44,12 @@ export function BillEditRoute() {
   ) {
     return null;
   }
-  if (billQ.error || !billQ.data) return <NotFoundRoute />;
+  const error = loadError(billQ, accountsQ, categoriesQ, tagsQ);
+  // A missing bill (404) leaves no data, so it lands on Not found.
+  if (error && !isNotFound(error)) {
+    return <PageLoadError error={error} title="Edit bill" />;
+  }
+  if (!billQ.data) return <NotFoundRoute />;
 
   return (
     <Form
@@ -106,7 +113,7 @@ function Form({
   return (
     <PageShell title="Edit bill" withBackLink={false}>
       {cancelled && (
-        <Alert color="black">
+        <Alert>
           This bill has been cancelled. Past transactions still reference it;
           editing here updates future projections only.
         </Alert>

@@ -1,8 +1,10 @@
+import { loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import {
   AccountForm,
   type InitialAccountValues,
 } from "@/features/accounts/account-form";
+import { isNotFound } from "@/lib/api";
 import {
   getAccount,
   listAccountGroups,
@@ -19,7 +21,6 @@ import type {
   CategoryWithSubs,
   Tag,
 } from "@fin/schemas";
-import { Alert } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 
@@ -52,14 +53,10 @@ export function AccountEditRoute() {
   ) {
     return null;
   }
-  if (
-    accountQ.error ||
-    groupsQ.error ||
-    accountsQ.error ||
-    categoriesQ.error ||
-    tagsQ.error
-  ) {
-    return <Alert color="red">Failed to load account.</Alert>;
+  const error = loadError(accountQ, groupsQ, accountsQ, categoriesQ, tagsQ);
+  // A missing account (404) leaves no data, so it lands on Not found.
+  if (error && !isNotFound(error)) {
+    return <PageLoadError error={error} title="Edit account" />;
   }
   if (!accountQ.data) return <NotFoundRoute />;
 

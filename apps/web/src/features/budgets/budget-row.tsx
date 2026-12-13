@@ -83,11 +83,10 @@ export function BudgetRow({
             onChange={(v) => v && setFreqDraft(v as BudgetFrequency)}
           />
           <Text c="dimmed">{budget.currency}</Text>
-          <Button loading={update.isPending} size="xs" type="submit">
+          <Button loading={update.isPending} type="submit">
             Save
           </Button>
           <Button
-            size="xs"
             type="button"
             variant="subtle"
             onClick={() => {

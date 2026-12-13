@@ -1,3 +1,4 @@
+import { EmptyState, loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { SectionHeader } from "@/components/section-header";
 import { EditableName } from "@/features/settings/editable-name";
@@ -17,7 +18,7 @@ import {
 } from "@/lib/endpoints";
 
 import type { CategoryKind, CategoryWithSubs, Tag } from "@fin/schemas";
-import { Box, Card, Stack, Text } from "@mantine/core";
+import { Box, Card, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
 const CATEGORIES_KEY = ["categories"];
@@ -30,6 +31,10 @@ export function SettingsCategoriesRoute() {
   const income = cats.filter((c) => c.kind === "income");
   const expense = cats.filter((c) => c.kind === "expense");
   const tags = tagsQ.data ?? [];
+
+  if (catsQ.isLoading || tagsQ.isLoading) return null;
+  const error = loadError(catsQ, tagsQ);
+  if (error) return <PageLoadError error={error} title="Categories & tags" />;
 
   return (
     <PageShell title="Categories & tags">
@@ -58,7 +63,7 @@ function KindSection({
         onSubmit={(name) => createCategory({ kind, name })}
       />
       {cats.length === 0 ? (
-        <Text c="dimmed">No {kind} categories.</Text>
+        <EmptyState>No {kind} categories yet.</EmptyState>
       ) : (
         <Stack>
           {cats.map((c) => (
@@ -117,7 +122,7 @@ function TagsSection({ tags }: { tags: Tag[] }) {
         onSubmit={(name) => createTag({ name })}
       />
       {tags.length === 0 ? (
-        <Text c="dimmed">No tags.</Text>
+        <EmptyState>No tags yet.</EmptyState>
       ) : (
         <Card>
           <Stack>

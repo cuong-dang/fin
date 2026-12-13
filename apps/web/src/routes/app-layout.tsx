@@ -55,6 +55,7 @@ export function AppLayoutRoute() {
         breakpoint: "sm",
         collapsed: { mobile: !opened },
       }}
+      padding="xs"
     >
       <AppShell.Header>
         <Group justify="space-between" p="sm">

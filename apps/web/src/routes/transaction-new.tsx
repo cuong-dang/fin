@@ -1,3 +1,4 @@
+import { loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { TransactionForm } from "@/features/transactions/transaction-form.js";
 import {
@@ -48,6 +49,8 @@ export function TransactionNewRoute() {
   ) {
     return null;
   }
+  const error = loadError(accountsQ, categoriesQ, tagsQ, billsQ);
+  if (error) return <PageLoadError error={error} title="New transaction" />;
 
   return (
     <PageShell title="New transaction" withBackLink={false}>
@@ -57,7 +60,7 @@ export function TransactionNewRoute() {
         categories={categoriesQ.data ?? []}
         error={mutation.error ? (mutation.error as Error).message : null}
         pending={mutation.isPending}
-        submitLabel="Save"
+        submitLabel="Create"
         tags={tagsQ.data ?? []}
         onCancel={goBack}
         onSubmit={(body) => mutation.mutate(body)}

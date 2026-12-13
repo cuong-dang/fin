@@ -1,3 +1,9 @@
+import {
+  EmptyState,
+  LoadError,
+  loadError,
+  Loading,
+} from "@/components/load-state";
 import { SectionHeader } from "@/components/section-header";
 import { groupBy } from "@/lib/collections";
 import { formatDayHeader, localDateKey } from "@/lib/dates";
@@ -180,16 +186,14 @@ export function TransactionsList({
     setLocalByDay(reordered);
   }
 
-  if (q.isError)
-    return <Text c="red">Failed to load: {(q.error as Error).message}</Text>;
-  if (q.isLoading) return <Text c="dimmed">Loading...</Text>;
+  const error = loadError(q);
+  if (error) return <LoadError error={error} />;
+  if (q.isLoading) return <Loading />;
 
   return (
     <>
       {pending.length === 0 && localByDay.size === 0 && (
-        <Text c="dimmed" ta="center">
-          No transactions yet.
-        </Text>
+        <EmptyState>No transactions yet.</EmptyState>
       )}
       {pending.length > 0 && (
         <Section title="Pending">
@@ -354,7 +358,7 @@ function SortableRow({
                     );
                   }
                   return (
-                    <Group key="principal" justify="space-between" pr="xs">
+                    <Group key="principal" justify="space-between">
                       <Text c="dimmed" size="xs">
                         {outLeg.accountName} → {inLeg.accountName}
                       </Text>
@@ -368,7 +372,7 @@ function SortableRow({
                   );
                 })()}
               {tx.lines.map((line, i) => (
-                <Group key={i} justify="space-between" pr="xs">
+                <Group key={i} justify="space-between">
                   <Text c="dimmed" size="xs">
                     {categoryLabel(line)}
                     {line.tags.length > 0 &&
@@ -427,9 +431,9 @@ function RowBody({
     filterAccountId,
   );
   return (
-    <Group justify="space-between" pr="xs">
+    <Group justify="space-between">
       <Stack gap={0}>
-        <Text fw={500}>{primary}</Text>
+        <Text>{primary}</Text>
         <Text c="dimmed" size="xs">
           {metaParts.join(" · ")}
         </Text>

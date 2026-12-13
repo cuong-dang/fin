@@ -75,7 +75,7 @@ export function ChartsRoute() {
   );
 
   return (
-    <Stack p="xs">
+    <Stack>
       <Group justify="space-between">
         <Group>
           <GranularityToggle value={granularity} onChange={setGranularity} />

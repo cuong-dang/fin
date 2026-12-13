@@ -1,3 +1,9 @@
+import {
+  EmptyState,
+  LoadError,
+  loadError,
+  Loading,
+} from "@/components/load-state";
 import { ChartTitle } from "@/features/analytics/chart-title";
 import { localDateKey } from "@/lib/dates";
 import { getBudgetHistory, getBudgetSnapshot } from "@/lib/endpoints";
@@ -103,7 +109,7 @@ export function BudgetsChart({
           />
         ) : (
           <SnapshotView
-            error={snapshotQ.error}
+            error={loadError(snapshotQ)}
             granularity={granularity}
             isLoading={snapshotQ.isLoading}
             snapshots={snapshots}
@@ -130,9 +136,9 @@ function DrillView({
     queryKey: ["budget-history", budgetId, today],
     queryFn: () => getBudgetHistory(budgetId, today),
   });
-  if (q.isLoading) return <Text c="dimmed">Loading…</Text>;
-  if (q.error)
-    return <Text c="red">Failed to load: {(q.error as Error).message}</Text>;
+  if (q.isLoading) return <Loading />;
+  const error = loadError(q);
+  if (error) return <LoadError error={error} />;
   if (!q.data) return null;
   return (
     <BudgetHistoryChart
@@ -153,18 +159,13 @@ function SnapshotView({
   snapshots: BudgetSnapshot[];
   today: string;
   isLoading: boolean;
-  error: unknown;
+  error: Error | null;
   granularity: Granularity;
 }) {
-  if (isLoading) return <Text c="dimmed">Loading…</Text>;
-  if (error)
-    return <Text c="red">Failed to load: {(error as Error).message}</Text>;
+  if (isLoading) return <Loading />;
+  if (error) return <LoadError error={error} />;
   if (snapshots.length === 0) {
-    return (
-      <Text c="dimmed" ta="center">
-        No {granularity} budgets set.
-      </Text>
-    );
+    return <EmptyState>No {granularity} budgets set.</EmptyState>;
   }
   return (
     <Stack>
@@ -257,7 +258,7 @@ function BudgetRow({
     <Stack gap={0}>
       <Group justify="space-between">
         <Group gap={6}>
-          <Text fw={500}>{label}</Text>
+          <Text>{label}</Text>
           {snapshot.parentRollup && (
             <Tooltip
               label="Rollup — sums the per-cycle amounts of every subcategory budget

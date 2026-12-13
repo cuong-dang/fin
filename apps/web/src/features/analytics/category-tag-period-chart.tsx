@@ -1,3 +1,9 @@
+import {
+  EmptyState,
+  LoadError,
+  loadError,
+  Loading,
+} from "@/components/load-state";
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 
 import type { CategoryChartDirection, Granularity } from "@fin/schemas";
@@ -166,6 +172,8 @@ export function CategoryTagPeriodChart({
     />
   );
 
+  const error = loadError(q);
+
   return (
     <Card>
       <Stack>
@@ -215,11 +223,11 @@ export function CategoryTagPeriodChart({
           />
         </Group>
         {q.isLoading ? (
-          <Text c="dimmed">Loading…</Text>
-        ) : q.error ? (
-          <Text c="red">Failed to load: {(q.error as Error).message}</Text>
+          <Loading />
+        ) : error ? (
+          <LoadError error={error} />
         ) : rows.length === 0 ? (
-          <Text c="dimmed">No data for this view.</Text>
+          <EmptyState>No data for this view.</EmptyState>
         ) : (
           <div ref={wrapperRef}>
             <BarChart

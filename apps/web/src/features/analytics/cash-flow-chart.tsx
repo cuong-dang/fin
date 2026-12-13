@@ -1,3 +1,9 @@
+import {
+  EmptyState,
+  LoadError,
+  loadError,
+  Loading,
+} from "@/components/load-state";
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 import { getCashFlow, listAccountGroups } from "@/lib/endpoints";
 import {
@@ -7,7 +13,7 @@ import {
 } from "@/lib/use-persisted-state";
 
 import type { Granularity } from "@fin/schemas";
-import { Card, Group, SegmentedControl, Stack, Text } from "@mantine/core";
+import { Card, Group, SegmentedControl, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
@@ -138,6 +144,8 @@ export function CashFlowChart({
 
   const fmt = useCurrencyFormatters(currency);
 
+  const error = loadError(q);
+
   return (
     <Card>
       <Stack>
@@ -151,7 +159,7 @@ Out is split into three buckets:
 • Other — everything else: day-to-day spending, one-offs, and the interest portion of loan payments. Equals what the by-category chart shows under Expense, minus bills.
 
 Useful for: do I have enough cushion this month? Could I afford another $X recurring payment?`}
-            title="Cashflow"
+            title="Cash flow"
           />
           <Group>
             <SegmentedControl
@@ -221,11 +229,11 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
             })()}
         </Group>
         {q.isLoading ? (
-          <Text c="dimmed">Loading…</Text>
-        ) : q.error ? (
-          <Text c="red">Failed to load: {(q.error as Error).message}</Text>
+          <Loading />
+        ) : error ? (
+          <LoadError error={error} />
         ) : buckets.length === 0 ? (
-          <Text c="dimmed">No data for this view.</Text>
+          <EmptyState>No data for this view.</EmptyState>
         ) : state.direction === "net" ? (
           // Net direction returns three server-side series — `in`,
           // `out`, `net` — that fit DivergingNetChart's positive /

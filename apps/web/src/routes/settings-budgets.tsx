@@ -1,3 +1,4 @@
+import { EmptyState, loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { SectionHeader } from "@/components/section-header";
 import { AddBudgetForm } from "@/features/budgets/add-budget-form";
@@ -66,6 +67,8 @@ export function SettingsBudgetsRoute() {
   const isLoading =
     catsQ.isLoading || budgetsQ.isLoading || accountsQ.isLoading;
   if (isLoading) return null;
+  const error = loadError(catsQ, budgetsQ, accountsQ);
+  if (error) return <PageLoadError error={error} title="Budgets" />;
 
   return (
     <PageShell title="Budgets">
@@ -108,7 +111,7 @@ function KindSection({
     <Stack>
       <SectionHeader>{title}</SectionHeader>
       {categories.length === 0 ? (
-        <Text c="dimmed">No {kind} categories.</Text>
+        <EmptyState>No {kind} categories yet.</EmptyState>
       ) : (
         <Stack>
           {categories.map((c) => (

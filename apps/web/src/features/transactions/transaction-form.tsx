@@ -1,5 +1,6 @@
 import { AccountSelect } from "@/components/account-select";
 import { MultiLineEditor, SingleLineEditor } from "@/components/line-editor";
+import { EmptyState } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { localDateKey } from "@/lib/dates";
 import { formatMoneyPlain } from "@/lib/money";
@@ -22,13 +23,19 @@ import {
   SegmentedControl,
   Select,
   Stack,
-  Text,
   TextInput,
 } from "@mantine/core";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 type TxType = "income" | "expense" | "transfer" | "payment";
+
+const TYPE_OPTIONS: { value: TxType; label: string }[] = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+  { value: "payment", label: "Payment" },
+];
 
 // "Payment" is a UX portal that ultimately submits as a typed transaction:
 //   - Credit card payment → transfer (checking → CC)
@@ -360,24 +367,26 @@ export function TransactionForm({
 
   if (accounts.length === 0) {
     return (
-      <Stack>
-        <Text c="dimmed">You need to create an account first.</Text>
-        <Button
-          component={Link}
-          to="/accounts/new"
-          variant="subtle"
-          w="fit-content"
-        >
-          Create account
-        </Button>
-      </Stack>
+      <EmptyState
+        action={
+          <Button component={Link} to="/accounts/new" variant="subtle">
+            Create account
+          </Button>
+        }
+      >
+        You need to create an account first.
+      </EmptyState>
     );
   }
 
   return (
     <form onSubmit={handleSubmit}>
       <Stack>
-        <TypeTabs value={type} onChange={handleTypeChange} />
+        <SegmentedControl
+          data={TYPE_OPTIONS}
+          value={type}
+          onChange={handleTypeChange}
+        />
         {type === "payment" && (
           <Stack>
             <SegmentedControl
@@ -421,7 +430,7 @@ export function TransactionForm({
                 type === "transfer" ||
                 (type === "payment" &&
                   (paymentKind === "creditCard" || paymentKind === "loan"))
-                  ? "From Account"
+                  ? "From account"
                   : "Account"
               }
               picker={sourcePicker}
@@ -433,7 +442,7 @@ export function TransactionForm({
             {type === "transfer" && (
               <AccountSelect
                 accounts={destinationAccounts}
-                label="To Account"
+                label="To account"
                 picker="transfer_to"
                 required
                 value={destinationAccountId}
@@ -555,17 +564,15 @@ function PaymentCreditCardPicker({
 }) {
   if (ccAccounts.length === 0) {
     return (
-      <Stack>
-        <Text c="dimmed">No credit-card accounts yet.</Text>
-        <Button
-          component={Link}
-          to="/accounts/new"
-          variant="subtle"
-          w="fit-content"
-        >
-          Create credit-card account
-        </Button>
-      </Stack>
+      <EmptyState
+        action={
+          <Button component={Link} to="/accounts/new" variant="subtle">
+            Create credit-card account
+          </Button>
+        }
+      >
+        No credit-card accounts yet.
+      </EmptyState>
     );
   }
   return (
@@ -592,17 +599,15 @@ function PaymentLoanPicker({
 }) {
   if (loanAccounts.length === 0) {
     return (
-      <Stack>
-        <Text c="dimmed">No loan accounts yet.</Text>
-        <Button
-          component={Link}
-          to="/accounts/new"
-          variant="subtle"
-          w="fit-content"
-        >
-          Create loan account
-        </Button>
-      </Stack>
+      <EmptyState
+        action={
+          <Button component={Link} to="/accounts/new" variant="subtle">
+            Create loan account
+          </Button>
+        }
+      >
+        No loan accounts yet.
+      </EmptyState>
     );
   }
   return (
@@ -636,17 +641,15 @@ function PaymentBillPicker({
 }) {
   if (totalBills === 0) {
     return (
-      <Stack>
-        <Text c="dimmed">No bills yet.</Text>
-        <Button
-          component={Link}
-          to="/bills/new"
-          variant="subtle"
-          w="fit-content"
-        >
-          Create bill
-        </Button>
-      </Stack>
+      <EmptyState
+        action={
+          <Button component={Link} to="/bills/new" variant="subtle">
+            Create bill
+          </Button>
+        }
+      >
+        No bills yet.
+      </EmptyState>
     );
   }
   const GROUP_LABEL: Record<BillType, string> = {
@@ -675,31 +678,5 @@ function PaymentBillPicker({
       value={billId || null}
       onChange={(v) => onChange(v ?? "")}
     />
-  );
-}
-
-function TypeTabs({
-  value,
-  onChange,
-}: {
-  value: TxType;
-  onChange: (t: TxType) => void;
-}) {
-  const options: TxType[] = ["expense", "income", "transfer", "payment"];
-  return (
-    <Button.Group>
-      {options.map((t) => (
-        <Button
-          key={t}
-          fullWidth
-          tt="capitalize"
-          type="button"
-          variant={value === t ? "filled" : "default"}
-          onClick={() => onChange(t)}
-        >
-          {t}
-        </Button>
-      ))}
-    </Button.Group>
   );
 }

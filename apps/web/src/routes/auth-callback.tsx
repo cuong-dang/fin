@@ -1,9 +1,10 @@
+import { LoadError } from "@/components/load-state";
 import { getToken, getWorkspaceId, setToken, setWorkspaceId } from "@/lib/auth";
 import { me } from "@/lib/endpoints";
 
-import { Alert } from "@mantine/core";
+import { Button, Stack, Title } from "@mantine/core";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 /**
  * Captures #token=... from the URL fragment set by the server's OAuth
@@ -19,7 +20,7 @@ import { useNavigate } from "react-router";
  */
 export function AuthCallbackRoute() {
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
     const hash = new URLSearchParams(window.location.hash.slice(1));
@@ -54,9 +55,21 @@ export function AuthCallbackRoute() {
         setWorkspaceId(first.id);
         navigate("/charts", { replace: true });
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setError(e));
   }, [navigate]);
 
-  if (error) return <Alert color="red">Auth failed: {error}</Alert>;
+  // Laid out like Not found. A Back link would return to Google's
+  // consent page, so the way out is a fresh sign-in.
+  if (error) {
+    return (
+      <Stack align="center" h="100%" justify="center">
+        <Title order={4}>Sign-in failed</Title>
+        <LoadError error={error} />
+        <Button component={Link} to="/signin">
+          Back to sign in
+        </Button>
+      </Stack>
+    );
+  }
   return null;
 }

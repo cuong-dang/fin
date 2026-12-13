@@ -1,3 +1,4 @@
+import { EmptyState, loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { SectionHeader } from "@/components/section-header";
 import {
@@ -43,12 +44,14 @@ export function SettingsAccountPickersRoute() {
   const accountsQ = useQuery({ queryKey: ["accounts"], queryFn: listAccounts });
 
   if (groupsQ.isLoading || accountsQ.isLoading) return null;
+  const error = loadError(groupsQ, accountsQ);
+  if (error) return <PageLoadError error={error} title="Account pickers" />;
   const active = (accountsQ.data ?? []).filter((a) => a.archivedAt === null);
 
   if (active.length === 0) {
     return (
       <PageShell title="Account pickers">
-        <Text c="dimmed">No accounts yet.</Text>
+        <EmptyState>No accounts yet.</EmptyState>
       </PageShell>
     );
   }
@@ -132,7 +135,7 @@ function PickerForm({
                     <Table.Tr key={a.id}>
                       <Table.Td>
                         <Text>
-                          <b>{a.name}</b>{" "}
+                          {a.name}{" "}
                           <Text c="dimmed" component="span">
                             {a.currency}
                           </Text>

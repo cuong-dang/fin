@@ -1,7 +1,10 @@
 import { AccountSelect } from "@/components/account-select";
+import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
+import { SectionHeader } from "@/components/section-header";
 import { primaryLabel } from "@/features/transactions/tx-display";
+import { isNotFound } from "@/lib/api";
 import { localDateKey } from "@/lib/dates";
 import {
   createTransaction,
@@ -51,14 +54,19 @@ export function TransactionRefundRoute() {
   const accountsQ = useQuery({ queryKey: ["accounts"], queryFn: listAccounts });
 
   if (txQ.isLoading || accountsQ.isLoading) return null;
-  if (txQ.error || !txQ.data) return <NotFoundRoute />;
+  const error = loadError(txQ, accountsQ);
+  // A missing transaction (404) leaves no data, so it lands on Not found.
+  if (error && !isNotFound(error)) {
+    return <PageLoadError error={error} title="New refund" />;
+  }
+  if (!txQ.data) return <NotFoundRoute />;
   const original = txQ.data;
 
   // Refund can only target a completed expense — guard at the route
   // boundary, since the server will reject anything else with 422.
   if (original.type !== "expense" || original.date === null) {
     return (
-      <PageShell title="Refund">
+      <PageShell title="New refund">
         <Alert color="yellow">
           Only completed expense transactions can be refunded.
         </Alert>
@@ -154,7 +162,7 @@ function RefundForm({
   };
 
   return (
-    <PageShell title="Create refund" withBackLink={false}>
+    <PageShell title="New refund" withBackLink={false}>
       <form onSubmit={handleSubmit}>
         <Stack>
           <Card>
@@ -162,9 +170,7 @@ function RefundForm({
               <Text c="dimmed" size="sm">
                 Refunding
               </Text>
-              <Text fw={500}>
-                {primaryLabel(original) || "Untitled transaction"}
-              </Text>
+              <Text>{primaryLabel(original) || "Untitled transaction"}</Text>
               <Text c="dimmed" size="sm">
                 {original.date} · {originalLeg.accountName} ·{" "}
                 {formatMoney(
@@ -190,7 +196,7 @@ function RefundForm({
 
           <Checkbox
             checked={isPending}
-            label="Pending — refund hasn't cleared yet"
+            label="Mark as pending (settles later)"
             onChange={(e) => setIsPending(e.currentTarget.checked)}
           />
           {!isPending && (
@@ -210,7 +216,7 @@ function RefundForm({
             onChange={(e) => setDescription(e.target.value)}
           />
 
-          <Text fw={500}>Lines</Text>
+          <SectionHeader>Lines</SectionHeader>
           {original.lines.map((line, i) => (
             <Card key={i}>
               <Stack gap={0}>
@@ -218,49 +224,36 @@ function RefundForm({
                   {line.categoryName}
                   {line.subcategoryName ? ` › ${line.subcategoryName}` : ""}
                 </Text>
-                {/*
-                  Two columns. Each column is its own (label, input)
-                  Stack so labels share a row at the top. The
-                  Refund-amount column's input box sits in an inner
-                  `align="center"` row alongside the X, so the X
-                  centers against the input box specifically (not
-                  against the whole label+input pair).
-                */}
-                <Group>
-                  <Stack gap={0}>
-                    <Text size="sm">Original</Text>
-                    <TextInput
-                      disabled
-                      value={formatMoney(BigInt(line.amount), line.currency)}
-                    />
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="sm">Refund amount</Text>
-                    <Group>
-                      <MoneyField
-                        label=""
-                        min={0}
-                        value={refundAmounts[i] ?? ""}
-                        onChange={(v) =>
-                          setRefundAmounts((prev) =>
-                            prev.map((p, j) => (j === i ? v : p)),
-                          )
-                        }
-                      />
-                      <ActionIcon
-                        aria-label={`Skip refunding ${line.categoryName}`}
-                        color="red"
-                        variant="subtle"
-                        onClick={() =>
-                          setRefundAmounts((prev) =>
-                            prev.map((p, j) => (j === i ? "0" : p)),
-                          )
-                        }
-                      >
-                        <X size={14} />
-                      </ActionIcon>
-                    </Group>
-                  </Stack>
+                {/* The X lines up with the inputs, not their labels
+                    (flex-end), and is as tall as they are (input-sm). */}
+                <Group align="flex-end">
+                  <TextInput
+                    disabled
+                    label="Original"
+                    value={formatMoney(BigInt(line.amount), line.currency)}
+                  />
+                  <MoneyField
+                    label="Refund amount"
+                    min={0}
+                    value={refundAmounts[i] ?? ""}
+                    onChange={(v) =>
+                      setRefundAmounts((prev) =>
+                        prev.map((p, j) => (j === i ? v : p)),
+                      )
+                    }
+                  />
+                  <ActionIcon
+                    aria-label={`Skip refunding ${line.categoryName}`}
+                    color="red"
+                    size="input-sm"
+                    onClick={() =>
+                      setRefundAmounts((prev) =>
+                        prev.map((p, j) => (j === i ? "0" : p)),
+                      )
+                    }
+                  >
+                    <X size={14} />
+                  </ActionIcon>
                 </Group>
               </Stack>
             </Card>
@@ -271,7 +264,7 @@ function RefundForm({
           )}
           <Group>
             <Button loading={create.isPending} type="submit">
-              Create refund
+              Create
             </Button>
             <Button variant="subtle" onClick={onCancel}>
               Cancel
