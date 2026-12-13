@@ -4,8 +4,10 @@ import {
   createTheme,
   Group,
   NavLink,
+  Select,
   Stack,
   Text,
+  Tooltip,
 } from "@mantine/core";
 
 export const theme = createTheme({
@@ -38,6 +40,13 @@ export const theme = createTheme({
         px: "xs",
       },
     }),
+    // Tapping the selected option would clear it, emptying a required
+    // field. Optional fields clear with `clearable` (the X) instead.
+    Select: Select.extend({
+      defaultProps: {
+        allowDeselect: false,
+      },
+    }),
     Stack: Stack.extend({
       defaultProps: {
         gap: "xs",
@@ -46,6 +55,16 @@ export const theme = createTheme({
     Text: Text.extend({
       defaultProps: {
         size: "sm",
+      },
+    }),
+    // By default Mantine opens tooltips on mouse hover only, not on a
+    // tap. `touch` lets a tap open one too. Long labels wrap at 300px;
+    // short ones stay narrow.
+    Tooltip: Tooltip.extend({
+      defaultProps: {
+        events: { hover: true, focus: false, touch: true },
+        maw: 300,
+        multiline: true,
       },
     }),
   },

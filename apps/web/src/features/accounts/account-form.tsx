@@ -231,7 +231,6 @@ export function AccountForm({
           />
         )}
         <TextInput
-          data-autofocus
           label="Name"
           maxLength={100}
           placeholder={NAME_PLACEHOLDER[type]}

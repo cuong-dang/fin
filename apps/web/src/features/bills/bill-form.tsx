@@ -142,7 +142,6 @@ export function BillForm({
     >
       <Stack>
         <TextInput
-          data-autofocus
           label="Name"
           maxLength={100}
           placeholder="Netflix"
@@ -162,14 +161,16 @@ export function BillForm({
         <Select
           data={COMMON_CURRENCIES}
           label="Currency"
+          required
           value={currency}
-          onChange={(e) => setCurrency(e!)}
+          onChange={(v) => v && setCurrency(v)}
         />
         <Select
           data={FREQUENCY_OPTIONS}
           label="Frequency"
+          required
           value={frequency}
-          onChange={(e) => setFrequency(e as RecurringFrequency)}
+          onChange={(v) => v && setFrequency(v)}
         />
         <AccountSelect
           accounts={payFromAccounts}

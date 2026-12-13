@@ -47,6 +47,7 @@ export function BudgetRow({
       for (const k of invalidate) qc.invalidateQueries({ queryKey: k });
       setEditing(false);
     },
+    onError: (e) => alert((e as Error).message),
   });
   const del = useMutation({
     mutationFn: () => deleteBudget(budget.id),
@@ -67,7 +68,7 @@ export function BudgetRow({
         <Group>
           <TextInput
             aria-label="Amount"
-            data-autofocus
+            autoFocus
             flex={1}
             inputMode="decimal"
             required

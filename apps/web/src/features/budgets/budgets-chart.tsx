@@ -262,8 +262,6 @@ function BudgetRow({
             <Tooltip
               label="Rollup — sums the per-cycle amounts of every subcategory budget
               under this category."
-              multiline
-              w={300}
             >
               <Sigma
                 aria-label="Rollup of subcategory budgets"

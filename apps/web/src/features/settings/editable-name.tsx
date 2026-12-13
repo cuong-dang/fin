@@ -31,6 +31,7 @@ export function EditableName({
       for (const k of invalidate) qc.invalidateQueries({ queryKey: k });
       setEditing(false);
     },
+    onError: (e) => alert((e as Error).message),
   });
   const del = useMutation({
     mutationFn: onDelete,
@@ -50,7 +51,7 @@ export function EditableName({
       >
         <Group>
           <TextInput
-            data-autofocus
+            autoFocus
             flex={1}
             maxLength={100}
             required

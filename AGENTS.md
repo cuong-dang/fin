@@ -151,6 +151,25 @@ accounts via `account_groups`, subcategories via `categories`).
 - Routing: React Router 7. Use `<Link to=...>`, `useNavigate`,
   `useParams`, `useSearchParams`. Never `next/link` / `next/navigation`.
 
+## UI
+
+Consistency and function come before looks. The web UI is Mantine 9
+(`@mantine/core`) with as little of our own on top as possible.
+
+- Use built-in Mantine components wherever they fit (AppShell,
+  Container, Stack, Group, Button, TextInput, Anchor, ActionIcon,
+  etc.).
+- Keep customizations to a minimum. Prefer Mantine's style props
+  (`p`, `px`, `gap`, `ta`, `c`, `flex`) over inline `style`. Don't add
+  code only to make our own pieces match Mantine's look.
+- Give each idea one shared home and reuse it everywhere the idea
+  applies: a theme default in [apps/web/src/theme.ts], or a shared
+  component such as `SectionHeader`, `PageShell` or `MoneyField`. For
+  example, secondary information is dimmed, smaller text.
+- Add a customization only when it has a functional or conceptual
+  reason, and make the reason visible: a comment, or a small named
+  component.
+
 ## Testing
 
 - Server tests are `node:test` files next to the code (`*.test.ts`),
@@ -187,11 +206,6 @@ transaction ${id} has no legs")`.
 ## Style
 
 - Typescript strict. No `any` without a comment. No `// @ts-ignore`.
-- Mantine 9. UI primitives (AppShell, Container, Stack, Group, Button,
-  TextInput, Anchor, ActionIcon, etc.) come from `@mantine/core`. Theme
-  overrides (default props) live in [apps/web/src/theme.ts]. Prefer
-  Mantine's style props (`p`, `px`, `gap`, `ta`, `c`, `flex`) over
-  inline `style`.
 - No `use server` / `use client` directives anywhere — this is a plain
   SPA + REST backend.
 - Prefer `pnpm --filter @fin/<pkg> <cmd>` over `cd` when running

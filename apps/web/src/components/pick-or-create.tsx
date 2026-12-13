@@ -12,7 +12,9 @@ import { CreateNameModal } from "./create-name-modal";
  * Select's internal label would leave the button floating above the
  * input. Search is deliberately off; creation goes through a small
  * modal popped by the "+" button (the only path that should ever pop
- * the mobile soft keyboard).
+ * the mobile soft keyboard). Optional pickers get Mantine's clear
+ * button (the X): the theme turns off deselect-by-tap, so it's the
+ * only way to empty one.
  */
 export function PickOrCreate({
   label,
@@ -45,6 +47,7 @@ export function PickOrCreate({
       <Group>
         <Select
           aria-label={label}
+          clearable={!required}
           data={data}
           disabled={disabled}
           flex={1}
