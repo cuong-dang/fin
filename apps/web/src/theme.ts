@@ -6,6 +6,7 @@ import {
   NavLink,
   Stack,
   Text,
+  Tooltip,
 } from "@mantine/core";
 
 export const theme = createTheme({
@@ -46,6 +47,16 @@ export const theme = createTheme({
     Text: Text.extend({
       defaultProps: {
         size: "sm",
+      },
+    }),
+    // By default Mantine opens tooltips on mouse hover only, not on a
+    // tap. `touch` lets a tap open one too. Long labels wrap at 300px;
+    // short ones stay narrow.
+    Tooltip: Tooltip.extend({
+      defaultProps: {
+        events: { hover: true, focus: false, touch: true },
+        maw: 300,
+        multiline: true,
       },
     }),
   },

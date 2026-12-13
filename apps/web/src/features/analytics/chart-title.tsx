@@ -3,8 +3,8 @@ import { Info } from "lucide-react";
 import type { ReactNode } from "react";
 
 /**
- * Chart header: title + dimmed info icon. Hovering the icon shows
- * `info` in a multi-line tooltip describing the chart's purpose,
+ * Chart header: title + dimmed info icon. Hovering or tapping the icon
+ * shows `info` in a multi-line tooltip describing the chart's purpose,
  * filters, and exclusions.
  */
 export function ChartTitle({
@@ -17,7 +17,7 @@ export function ChartTitle({
   return (
     <Group>
       <Title order={4}>{title}</Title>
-      <Tooltip label={info} multiline w={300}>
+      <Tooltip label={info}>
         <Info color="var(--mantine-color-dimmed)" size={14} />
       </Tooltip>
     </Group>

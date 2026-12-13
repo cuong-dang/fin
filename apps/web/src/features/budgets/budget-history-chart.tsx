@@ -66,8 +66,6 @@ export function BudgetHistoryChart({
             label="Comparing each cycle's spend against the budget's current amount.
             We don't track historical budget changes yet — bars prior to your most
             recent edit still compare against today's cap."
-            multiline
-            w={300}
           >
             <Info color="var(--mantine-color-dimmed)" size={14} />
           </Tooltip>
