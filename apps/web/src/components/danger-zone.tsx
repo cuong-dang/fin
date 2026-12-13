@@ -1,3 +1,5 @@
+import { SectionHeader } from "@/components/section-header";
+
 import { Box, Divider, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 
@@ -17,7 +19,7 @@ export function DangerZone({
     <Box mt="md">
       <Divider />
       <Stack>
-        <Text fw={600}>Danger zone</Text>
+        <SectionHeader>Danger zone</SectionHeader>
         <Text c="dimmed">{description}</Text>
         {children}
       </Stack>

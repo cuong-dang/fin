@@ -113,7 +113,7 @@ function Form({
   return (
     <PageShell title="Edit bill" withBackLink={false}>
       {cancelled && (
-        <Alert color="black">
+        <Alert>
           This bill has been cancelled. Past transactions still reference it;
           editing here updates future projections only.
         </Alert>

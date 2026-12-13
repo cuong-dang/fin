@@ -199,7 +199,7 @@ export function TransactionEditRoute() {
     return (
       <PageShell title="Refund">
         <Stack>
-          <Alert color="blue">
+          <Alert>
             Refund transactions are read-only. Delete and create a new refund if
             changes are needed.
           </Alert>

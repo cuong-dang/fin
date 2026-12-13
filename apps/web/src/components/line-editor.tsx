@@ -15,7 +15,7 @@ import {
   Text,
   UnstyledButton,
 } from "@mantine/core";
-import { Plus, Trash2, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 /**
@@ -133,7 +133,7 @@ export function MultiLineEditor({
                 color="red"
                 onClick={() => onRemove(i)}
               >
-                <Trash2 size={14} />
+                <X size={14} />
               </ActionIcon>
             </Group>
             {/* All the following type assertions are guaranteed by `emptyLine` in

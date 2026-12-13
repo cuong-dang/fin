@@ -231,12 +231,12 @@ function AccountItem({
       component={Link}
       label={label}
       rightSection={
-        <Stack align="flex-end">
+        <Stack align="flex-end" gap={0}>
           <Text c="dimmed" ff="monospace">
             {formatMoney(present, account.currency)}
           </Text>
           {hasPending && !isCc && !isLoan && (
-            <Text c="dimmed" ff="monospace">
+            <Text c="dimmed" ff="monospace" size="xs">
               avail {formatMoney(available, account.currency)}
             </Text>
           )}

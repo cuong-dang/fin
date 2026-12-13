@@ -190,7 +190,7 @@ function ArchivedRow({ account }: { account: Account }) {
           {account.currency}
         </Text>
       </Text>
-      <Group>
+      <Group gap={0}>
         <ActionIcon
           aria-label={`Unarchive ${account.name}`}
           loading={unarchive.isPending}
