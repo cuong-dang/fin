@@ -30,6 +30,13 @@ import { Link } from "react-router";
 
 type TxType = "income" | "expense" | "transfer" | "payment";
 
+const TYPE_OPTIONS: { value: TxType; label: string }[] = [
+  { value: "expense", label: "Expense" },
+  { value: "income", label: "Income" },
+  { value: "transfer", label: "Transfer" },
+  { value: "payment", label: "Payment" },
+];
+
 // "Payment" is a UX portal that ultimately submits as a typed transaction:
 //   - Credit card payment → transfer (checking → CC)
 //   - Loan payment → transfer (checking/CC → loan), with optional lines
@@ -375,7 +382,11 @@ export function TransactionForm({
   return (
     <form onSubmit={handleSubmit}>
       <Stack>
-        <TypeTabs value={type} onChange={handleTypeChange} />
+        <SegmentedControl
+          data={TYPE_OPTIONS}
+          value={type}
+          onChange={handleTypeChange}
+        />
         {type === "payment" && (
           <Stack>
             <SegmentedControl
@@ -667,31 +678,5 @@ function PaymentBillPicker({
       value={billId || null}
       onChange={(v) => onChange(v ?? "")}
     />
-  );
-}
-
-function TypeTabs({
-  value,
-  onChange,
-}: {
-  value: TxType;
-  onChange: (t: TxType) => void;
-}) {
-  const options: TxType[] = ["expense", "income", "transfer", "payment"];
-  return (
-    <Button.Group>
-      {options.map((t) => (
-        <Button
-          key={t}
-          fullWidth
-          tt="capitalize"
-          type="button"
-          variant={value === t ? "filled" : "default"}
-          onClick={() => onChange(t)}
-        >
-          {t}
-        </Button>
-      ))}
-    </Button.Group>
   );
 }
