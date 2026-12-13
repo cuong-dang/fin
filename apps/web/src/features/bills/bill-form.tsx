@@ -142,7 +142,6 @@ export function BillForm({
     >
       <Stack>
         <TextInput
-          data-autofocus
           label="Name"
           maxLength={100}
           placeholder="Netflix"

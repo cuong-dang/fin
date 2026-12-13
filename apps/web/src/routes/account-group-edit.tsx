@@ -45,7 +45,7 @@ function Form({ group }: { group: AccountGroup }) {
       >
         <Stack>
           <TextInput
-            data-autofocus
+            autoFocus
             label="Name"
             maxLength={100}
             required

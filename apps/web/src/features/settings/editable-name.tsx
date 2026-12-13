@@ -51,7 +51,7 @@ export function EditableName({
       >
         <Group>
           <TextInput
-            data-autofocus
+            autoFocus
             flex={1}
             maxLength={100}
             required

@@ -68,7 +68,7 @@ export function BudgetRow({
         <Group>
           <TextInput
             aria-label="Amount"
-            data-autofocus
+            autoFocus
             flex={1}
             inputMode="decimal"
             required
