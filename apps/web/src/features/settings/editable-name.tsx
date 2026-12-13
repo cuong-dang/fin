@@ -58,11 +58,10 @@ export function EditableName({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
-          <Button loading={update.isPending} size="xs" type="submit">
+          <Button loading={update.isPending} type="submit">
             Save
           </Button>
           <Button
-            size="xs"
             type="button"
             variant="subtle"
             onClick={() => {
