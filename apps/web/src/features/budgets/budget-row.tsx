@@ -47,6 +47,7 @@ export function BudgetRow({
       for (const k of invalidate) qc.invalidateQueries({ queryKey: k });
       setEditing(false);
     },
+    onError: (e) => alert((e as Error).message),
   });
   const del = useMutation({
     mutationFn: () => deleteBudget(budget.id),

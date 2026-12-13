@@ -253,11 +253,16 @@ function PendingRow({
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["accounts"] });
     },
+    onError: (e) => alert((e as Error).message),
   });
   return (
     <>
       <Group>
-        <ActionIcon onClick={() => mark.mutate(localDateKey(new Date()))}>
+        <ActionIcon
+          aria-label="Mark as settled"
+          loading={mark.isPending}
+          onClick={() => mark.mutate(localDateKey(new Date()))}
+        >
           <Check size={14} />
         </ActionIcon>
         <Anchor
