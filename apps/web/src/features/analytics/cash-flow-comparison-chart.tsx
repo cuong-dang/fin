@@ -188,7 +188,7 @@ export function CashFlowComparisonChart({
             not applicable. X-axis is bucket-of-period so lines align — day-of-period for weekly /
             monthly (day 15 of this month vs. day 15 of last month), month-of-year for yearly
             (1–12); months of different lengths draw lines of different lengths."
-            title="Cashflow pace"
+            title="Cash flow pace"
           />
           <Group>
             <SegmentedControl

@@ -159,7 +159,7 @@ Out is split into three buckets:
 • Other — everything else: day-to-day spending, one-offs, and the interest portion of loan payments. Equals what the by-category chart shows under Expense, minus bills.
 
 Useful for: do I have enough cushion this month? Could I afford another $X recurring payment?`}
-            title="Cashflow"
+            title="Cash flow"
           />
           <Group>
             <SegmentedControl

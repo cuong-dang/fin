@@ -111,7 +111,7 @@ function KindSection({
     <Stack>
       <SectionHeader>{title}</SectionHeader>
       {categories.length === 0 ? (
-        <EmptyState>No {kind} categories.</EmptyState>
+        <EmptyState>No {kind} categories yet.</EmptyState>
       ) : (
         <Stack>
           {categories.map((c) => (

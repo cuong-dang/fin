@@ -196,7 +196,7 @@ function RefundForm({
 
           <Checkbox
             checked={isPending}
-            label="Pending — refund hasn't cleared yet"
+            label="Mark as pending (settles later)"
             onChange={(e) => setIsPending(e.currentTarget.checked)}
           />
           {!isPending && (
@@ -264,7 +264,7 @@ function RefundForm({
           )}
           <Group>
             <Button loading={create.isPending} type="submit">
-              Create refund
+              Create
             </Button>
             <Button variant="subtle" onClick={onCancel}>
               Cancel

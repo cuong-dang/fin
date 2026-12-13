@@ -430,7 +430,7 @@ export function TransactionForm({
                 type === "transfer" ||
                 (type === "payment" &&
                   (paymentKind === "creditCard" || paymentKind === "loan"))
-                  ? "From Account"
+                  ? "From account"
                   : "Account"
               }
               picker={sourcePicker}
@@ -442,7 +442,7 @@ export function TransactionForm({
             {type === "transfer" && (
               <AccountSelect
                 accounts={destinationAccounts}
-                label="To Account"
+                label="To account"
                 picker="transfer_to"
                 required
                 value={destinationAccountId}

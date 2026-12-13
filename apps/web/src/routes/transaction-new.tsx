@@ -60,7 +60,7 @@ export function TransactionNewRoute() {
         categories={categoriesQ.data ?? []}
         error={mutation.error ? (mutation.error as Error).message : null}
         pending={mutation.isPending}
-        submitLabel="Save"
+        submitLabel="Create"
         tags={tagsQ.data ?? []}
         onCancel={goBack}
         onSubmit={(body) => mutation.mutate(body)}

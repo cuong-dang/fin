@@ -63,7 +63,7 @@ function KindSection({
         onSubmit={(name) => createCategory({ kind, name })}
       />
       {cats.length === 0 ? (
-        <EmptyState>No {kind} categories.</EmptyState>
+        <EmptyState>No {kind} categories yet.</EmptyState>
       ) : (
         <Stack>
           {cats.map((c) => (
@@ -122,7 +122,7 @@ function TagsSection({ tags }: { tags: Tag[] }) {
         onSubmit={(name) => createTag({ name })}
       />
       {tags.length === 0 ? (
-        <EmptyState>No tags.</EmptyState>
+        <EmptyState>No tags yet.</EmptyState>
       ) : (
         <Card>
           <Stack>

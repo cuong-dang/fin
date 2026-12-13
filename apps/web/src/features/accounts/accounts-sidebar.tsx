@@ -346,7 +346,7 @@ function ArchiveLoanButton({
           e.stopPropagation();
           if (
             confirm(
-              `Archive "${accountName}"? You can unarchive it later from the manage page.`,
+              `Archive "${accountName}"? You can unarchive it later from Settings › Accounts.`,
             )
           ) {
             archive.mutate();

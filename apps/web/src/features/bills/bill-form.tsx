@@ -174,8 +174,8 @@ export function BillForm({
         <AccountSelect
           accounts={payFromAccounts}
           allowNone
-          description="Charges for this bill will pre-fill the source account."
-          label="Default source account"
+          description="Pre-fills the source account when paying this bill."
+          label="Default pay-from account"
           picker="payment_from"
           value={defaultPayFromAccountId}
           onChange={setDefaultPayFromAccountId}
