@@ -258,7 +258,7 @@ function BudgetRow({
     <Stack gap={0}>
       <Group justify="space-between">
         <Group gap={6}>
-          <Text fw={500}>{label}</Text>
+          <Text>{label}</Text>
           {snapshot.parentRollup && (
             <Tooltip
               label="Rollup — sums the per-cycle amounts of every subcategory budget

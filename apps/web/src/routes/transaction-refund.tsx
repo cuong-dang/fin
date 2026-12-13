@@ -170,9 +170,7 @@ function RefundForm({
               <Text c="dimmed" size="sm">
                 Refunding
               </Text>
-              <Text fw={500}>
-                {primaryLabel(original) || "Untitled transaction"}
-              </Text>
+              <Text>{primaryLabel(original) || "Untitled transaction"}</Text>
               <Text c="dimmed" size="sm">
                 {original.date} · {originalLeg.accountName} ·{" "}
                 {formatMoney(

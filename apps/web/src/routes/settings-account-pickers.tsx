@@ -135,7 +135,7 @@ function PickerForm({
                     <Table.Tr key={a.id}>
                       <Table.Td>
                         <Text>
-                          <b>{a.name}</b>{" "}
+                          {a.name}{" "}
                           <Text c="dimmed" component="span">
                             {a.currency}
                           </Text>

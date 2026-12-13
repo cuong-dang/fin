@@ -170,6 +170,12 @@ Consistency and function come before looks. The web UI is Mantine 9
   reason, and make the reason visible: a comment, or a small named
   component.
 
+Conventions that follow from these:
+
+- Names in a list are regular weight: an account, a bill, a
+  transaction's first line. A name that heads a group of rows, such as
+  a subcategory over its budgets, is a heading and gets weight 500.
+
 ## Testing
 
 - Server tests are `node:test` files next to the code (`*.test.ts`),

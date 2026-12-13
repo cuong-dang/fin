@@ -433,7 +433,7 @@ function RowBody({
   return (
     <Group justify="space-between" pr="xs">
       <Stack gap={0}>
-        <Text fw={500}>{primary}</Text>
+        <Text>{primary}</Text>
         <Text c="dimmed" size="xs">
           {metaParts.join(" · ")}
         </Text>

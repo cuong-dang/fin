@@ -133,7 +133,7 @@ function AccountRowItem({ account }: { account: Account }) {
   return (
     <Group justify="space-between">
       <Text>
-        <b>{account.name}</b>{" "}
+        {account.name}{" "}
         <Text c="dimmed" component="span">
           {account.currency}
         </Text>
@@ -185,7 +185,7 @@ function ArchivedRow({ account }: { account: Account }) {
   return (
     <Group justify="space-between">
       <Text c="dimmed">
-        <b>{account.name}</b>{" "}
+        {account.name}{" "}
         <Text c="dimmed" component="span">
           {account.currency}
         </Text>

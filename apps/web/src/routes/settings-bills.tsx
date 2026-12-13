@@ -82,7 +82,7 @@ function Row({ bill }: { bill: Bill }) {
       component={Link}
       label={
         <Group>
-          <Text fw={500}>{bill.name}</Text>
+          <Text>{bill.name}</Text>
           <Badge variant="light">{bill.frequency}</Badge>
         </Group>
       }
