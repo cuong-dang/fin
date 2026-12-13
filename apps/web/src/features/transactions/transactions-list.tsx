@@ -324,15 +324,11 @@ function SortableRow({
         >
           <GripVertical size={14} />
         </UnstyledButton>
-        {expandable && (
-          <UnstyledButton
-            aria-label={expanded ? "Collapse lines" : "Expand lines"}
-            c="dimmed"
-            onClick={() => setExpanded((v) => !v)}
-          >
-            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          </UnstyledButton>
-        )}
+        <LinesToggle
+          expandable={expandable}
+          expanded={expanded}
+          onToggle={() => setExpanded((v) => !v)}
+        />
         {/* TX row */}
         <Anchor
           c="inherit"
@@ -388,6 +384,32 @@ function SortableRow({
         </Anchor>
       </Group>
     </Box>
+  );
+}
+
+/**
+ * The chevron that shows or hides a row's lines. A row with nothing to
+ * expand gets an empty slot as wide as the chevron, so every row's
+ * text starts at the same place.
+ */
+function LinesToggle({
+  expandable,
+  expanded,
+  onToggle,
+}: {
+  expandable: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  if (!expandable) return <Box w={14} />;
+  return (
+    <UnstyledButton
+      aria-label={expanded ? "Collapse lines" : "Expand lines"}
+      c="dimmed"
+      onClick={onToggle}
+    >
+      {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+    </UnstyledButton>
   );
 }
 
