@@ -20,7 +20,7 @@ import { ownedParentActive } from "./authz.js";
  * everywhere but "Transfer to" (paying a card goes through Payment),
  * loans nowhere (paying one goes through Payment too).
  */
-export function defaultPickers(type: AccountType): AccountPicker[] {
+function defaultPickers(type: AccountType): AccountPicker[] {
   switch (type) {
     case "checking_savings":
       return [...accountPicker.options];

@@ -242,10 +242,7 @@ function BudgetRow({
   // cycle if spending were perfectly even. The vertical tick on the
   // bar marks this; the text below summarizes under/over pace.
   const pctElapsed = elapsedPct(snapshot.cycleStart, snapshot.cycleEnd, today);
-  const expectedMinor =
-    (budgeted * BigInt(Math.round(pctElapsed * 100))) / 10000n;
   const delta = actual - budgeted; // positive = over
-  const deltaPace = actual - expectedMinor;
 
   // Color reflects status relative to two thresholds, matching the
   // credit-limit bar palette used in the accounts sidebar:
@@ -273,7 +270,6 @@ function BudgetRow({
           )}
         </Group>
         <Text c="dimmed" ff="monospace" size="xs">
-          {formatMoney(actual, snapshot.currency)} spent {" · "}
           <Mark color={color}>
             {formatMoney(delta > 0n ? delta : -delta, snapshot.currency)}{" "}
             {delta > 0n ? "over" : "left"}
@@ -305,13 +301,7 @@ function BudgetRow({
           {BUDGET_FREQUENCY_SHORT[snapshot.frequency]}
         </Text>
         <Text c="dimmed" ff="monospace" size="xs">
-          Pace {formatMoney(expectedMinor, snapshot.currency)}
-          {" · "}
-          {deltaPace === 0n
-            ? "on pace"
-            : `${formatMoney(deltaPace > 0n ? deltaPace : -deltaPace, snapshot.currency)} ${
-                deltaPace > 0n ? "over" : "under"
-              }`}
+          {formatMoney(actual, snapshot.currency)} spent
         </Text>
       </Group>
     </Stack>

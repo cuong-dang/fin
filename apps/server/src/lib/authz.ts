@@ -41,19 +41,19 @@ type ActiveTableWithId = PgTable & {
  *   findOwnedByValues(schema.users, schema.users.email, email, ws)       // by other column
  *   findOwnedByValues(schema.accounts, schema.accounts.id, ids, ws)      // batch by id
  */
-export function findOwnedByValues<T extends OwnedTable, C extends PgColumn>(
+function findOwnedByValues<T extends OwnedTable, C extends PgColumn>(
   table: T,
   column: C,
   value: GetColumnData<C>,
   workspaceId: string,
 ): Promise<InferSelectModel<T> | null>;
-export function findOwnedByValues<T extends OwnedTable, C extends PgColumn>(
+function findOwnedByValues<T extends OwnedTable, C extends PgColumn>(
   table: T,
   column: C,
   values: GetColumnData<C>[],
   workspaceId: string,
 ): Promise<InferSelectModel<T>[]>;
-export async function findOwnedByValues<
+async function findOwnedByValues<
   T extends OwnedTable,
   C extends PgColumn,
 >(
