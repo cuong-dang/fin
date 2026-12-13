@@ -358,7 +358,7 @@ function SortableRow({
                     );
                   }
                   return (
-                    <Group key="principal" justify="space-between" pr="xs">
+                    <Group key="principal" justify="space-between">
                       <Text c="dimmed" size="xs">
                         {outLeg.accountName} → {inLeg.accountName}
                       </Text>
@@ -372,7 +372,7 @@ function SortableRow({
                   );
                 })()}
               {tx.lines.map((line, i) => (
-                <Group key={i} justify="space-between" pr="xs">
+                <Group key={i} justify="space-between">
                   <Text c="dimmed" size="xs">
                     {categoryLabel(line)}
                     {line.tags.length > 0 &&
@@ -431,7 +431,7 @@ function RowBody({
     filterAccountId,
   );
   return (
-    <Group justify="space-between" pr="xs">
+    <Group justify="space-between">
       <Stack gap={0}>
         <Text>{primary}</Text>
         <Text c="dimmed" size="xs">
