@@ -2,6 +2,7 @@ import { AccountSelect } from "@/components/account-select";
 import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
+import { SectionHeader } from "@/components/section-header";
 import { primaryLabel } from "@/features/transactions/tx-display";
 import { isNotFound } from "@/lib/api";
 import { localDateKey } from "@/lib/dates";
@@ -217,7 +218,7 @@ function RefundForm({
             onChange={(e) => setDescription(e.target.value)}
           />
 
-          <Text fw={500}>Lines</Text>
+          <SectionHeader>Lines</SectionHeader>
           {original.lines.map((line, i) => (
             <Card key={i}>
               <Stack gap={0}>
@@ -225,49 +226,36 @@ function RefundForm({
                   {line.categoryName}
                   {line.subcategoryName ? ` › ${line.subcategoryName}` : ""}
                 </Text>
-                {/*
-                  Two columns. Each column is its own (label, input)
-                  Stack so labels share a row at the top. The
-                  Refund-amount column's input box sits in an inner
-                  `align="center"` row alongside the X, so the X
-                  centers against the input box specifically (not
-                  against the whole label+input pair).
-                */}
-                <Group>
-                  <Stack gap={0}>
-                    <Text size="sm">Original</Text>
-                    <TextInput
-                      disabled
-                      value={formatMoney(BigInt(line.amount), line.currency)}
-                    />
-                  </Stack>
-                  <Stack gap={0}>
-                    <Text size="sm">Refund amount</Text>
-                    <Group>
-                      <MoneyField
-                        label=""
-                        min={0}
-                        value={refundAmounts[i] ?? ""}
-                        onChange={(v) =>
-                          setRefundAmounts((prev) =>
-                            prev.map((p, j) => (j === i ? v : p)),
-                          )
-                        }
-                      />
-                      <ActionIcon
-                        aria-label={`Skip refunding ${line.categoryName}`}
-                        color="red"
-                        variant="subtle"
-                        onClick={() =>
-                          setRefundAmounts((prev) =>
-                            prev.map((p, j) => (j === i ? "0" : p)),
-                          )
-                        }
-                      >
-                        <X size={14} />
-                      </ActionIcon>
-                    </Group>
-                  </Stack>
+                {/* The X lines up with the inputs, not their labels
+                    (flex-end), and is as tall as they are (input-sm). */}
+                <Group align="flex-end">
+                  <TextInput
+                    disabled
+                    label="Original"
+                    value={formatMoney(BigInt(line.amount), line.currency)}
+                  />
+                  <MoneyField
+                    label="Refund amount"
+                    min={0}
+                    value={refundAmounts[i] ?? ""}
+                    onChange={(v) =>
+                      setRefundAmounts((prev) =>
+                        prev.map((p, j) => (j === i ? v : p)),
+                      )
+                    }
+                  />
+                  <ActionIcon
+                    aria-label={`Skip refunding ${line.categoryName}`}
+                    color="red"
+                    size="input-sm"
+                    onClick={() =>
+                      setRefundAmounts((prev) =>
+                        prev.map((p, j) => (j === i ? "0" : p)),
+                      )
+                    }
+                  >
+                    <X size={14} />
+                  </ActionIcon>
                 </Group>
               </Stack>
             </Card>

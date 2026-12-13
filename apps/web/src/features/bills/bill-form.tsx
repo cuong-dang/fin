@@ -15,10 +15,10 @@ import {
   Alert,
   Button,
   Group,
+  Input,
   SegmentedControl,
   Select,
   Stack,
-  Text,
   TextInput,
 } from "@mantine/core";
 import { useState } from "react";
@@ -141,6 +141,14 @@ export function BillForm({
       }}
     >
       <Stack>
+        <Input.Wrapper description={TYPE_HINT[type]}>
+          <SegmentedControl
+            data={TYPE_OPTIONS}
+            fullWidth
+            value={type}
+            onChange={(v) => setType(v as BillType)}
+          />
+        </Input.Wrapper>
         <TextInput
           label="Name"
           maxLength={100}
@@ -149,15 +157,6 @@ export function BillForm({
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <Text fw={500}>Type</Text>
-        <SegmentedControl
-          data={TYPE_OPTIONS}
-          value={type}
-          onChange={(v) => setType(v as BillType)}
-        />
-        <Text c="dimmed" size="xs">
-          {TYPE_HINT[type]}
-        </Text>
         <Select
           data={COMMON_CURRENCIES}
           label="Currency"
