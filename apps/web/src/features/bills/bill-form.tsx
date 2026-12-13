@@ -106,7 +106,11 @@ export function BillForm({
   const [lines, setLines] = useState<TransactionLineBody[]>(defaults.lines);
 
   const expenseCategories = categories.filter((c) => c.kind === "expense");
-  const payFromAccounts = accounts.filter((a) => a.type !== "loan");
+  // Pre-fills a bill payment's source, so it comes from the Payment
+  // from list. Archived accounts are left out unless already picked.
+  const payFromAccounts = accounts.filter(
+    (a) => a.archivedAt === null || a.id === defaultPayFromAccountId,
+  );
   const allTagNames = tags.map((t) => t.name);
   const isMultiLine = lines.length > 1;
 
@@ -172,6 +176,7 @@ export function BillForm({
           allowNone
           description="Charges for this bill will pre-fill the source account."
           label="Default source account"
+          picker="payment_from"
           value={defaultPayFromAccountId}
           onChange={setDefaultPayFromAccountId}
         />

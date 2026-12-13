@@ -69,6 +69,17 @@ export const accountTypeEnum = pgEnum("account_type", [
   "loan",
 ]);
 
+// The transaction-form pickers that Settings › Account pickers controls.
+// Refunds use the Expense list. Payment from is where card, loan and
+// bill payments come from, and lists their default pay-from too.
+export const accountPickerEnum = pgEnum("account_picker", [
+  "expense",
+  "income",
+  "transfer_from",
+  "transfer_to",
+  "payment_from",
+]);
+
 // ─── Users & Workspaces ────────────────────────────────────────────────────
 
 export const users = pgTable("users", {
@@ -186,6 +197,23 @@ export const accounts = pgTable(
       .where(sql`${t.deletedAt} IS NULL`),
     uniqueIndex("accounts_loan_unique").on(t.loanId),
   ],
+);
+
+/**
+ * The pickers an account is ticked for: a row means the account is
+ * listed there without "Show all accounts". A picker can have no rows.
+ * Shared by everyone in the workspace for now; per person would be more
+ * correct (see TODO.md).
+ */
+export const accountPickers = pgTable(
+  "account_pickers",
+  {
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    picker: accountPickerEnum("picker").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.picker] })],
 );
 
 export const categories = pgTable(

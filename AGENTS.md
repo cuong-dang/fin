@@ -93,9 +93,10 @@ regardless of viewer tz.
   1 leg (+), 1+ lines on expense categories, with
   `refunded_transaction_id` pointing at the original expense —
   analytics flip its sign and date it by the original. Transfer:
-  2 legs (− / +), no lines, except loan payments, whose lines
-  categorize interest / fees and shrink the destination leg to the
-  principal. Adjustment: 1 leg, no lines.
+  2 legs (− / +) between any two accounts that share a currency.
+  Optional lines categorize part of the amount as cost, such as a loan
+  payment's interest and fees; the destination leg gets the rest.
+  Adjustment: 1 leg, no lines.
 - A posted refund counts on its original's date everywhere — charts,
   budgets and net worth — as if the refunded part had never been
   charged; only the account register shows it on its own date. One
@@ -104,11 +105,33 @@ regardless of viewer tz.
   posted: only completed expenses can be refunded, and an expense with
   refunds can't go back to pending (both 422).
 - Leg currency derives from the account. Line currency is stored per
-  line but always matches the account today (FX transfers are
-  rejected).
+  line but always matches the account today. A transfer carries one
+  amount, so transfers between currencies are refused until it carries
+  what arrived too.
+- The server has no account-type rules: a transfer can come from a
+  loan, and any account can be a card's or a loan's default pay-from or
+  a bill's default account.
 - Full create/update goes through `insertLegsAndLines` in
   [apps/server/src/lib/transactions-write.ts]. Update rewrites rather
   than diffs — DELETE legs+lines then re-insert with the new payload.
+
+## Account pickers
+
+Pick accounts with `AccountSelect`
+([apps/web/src/components/account-select.tsx]). The Expense, Income,
+Transfer from, Transfer to and Payment from pickers pass `picker`:
+they list the accounts ticked for it in Settings › Account pickers,
+then "Show all accounts". Refunds use the Expense list. Payment from
+is the Payment tab's source for cards, loans and bills alike, and the
+list for a card's, loan's or bill's default pay-from. Only the pickers
+for which card or loan to pay go by account type, and they pass no
+`picker`. Any active account can be ticked anywhere. Archived accounts
+are left out of every picker except as the current value.
+
+Ticks live in `account_pickers`, shared across the workspace. New
+accounts start ticked by type (`defaultPickers` in
+[apps/server/src/lib/account-pickers.ts]); after that they're the
+user's. A picker with nothing ticked lists only "Show all accounts".
 
 ## Workspace scoping
 

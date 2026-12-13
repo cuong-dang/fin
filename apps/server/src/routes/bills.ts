@@ -322,10 +322,7 @@ function toResponse(
   };
 }
 
-// A bill's default pay-from must be a CASA or CC account. Loan accounts
-// represent installment debts (mortgage, car, BNPL) and aren't a charge
-// source for recurring bills in any real-world flow — there's no provider
-// that bills your mortgage for Netflix.
+// A bill's default pay-from can be any account in the workspace.
 async function validateBillDefaultAccount(
   accountId: string,
   workspaceId: string,
@@ -339,8 +336,5 @@ async function validateBillDefaultAccount(
     workspaceId,
   );
   if (!account) return "Default account not found in this workspace";
-  if (account.type === "loan") {
-    return "Default account cannot be a loan account";
-  }
   return null;
 }

@@ -7,7 +7,7 @@ import { resolveCategory } from "./categories-resolve.js";
 import { parseMoney } from "./money.js";
 import { upsertTags } from "./tags-upsert.js";
 
-type SourceAccount = { currency: string; type: string };
+type SourceAccount = { currency: string };
 
 /**
  * Insert legs + lines for a transaction. Caller is responsible for having
@@ -16,13 +16,11 @@ type SourceAccount = { currency: string; type: string };
  * sum of line amounts; each line resolves/creates its own category and
  * subcategory inline and links any provided tags via the junction.
  *
- * Transfer rules enforced here (UI gating is separate):
- *   - Source must not be a loan account.
- *   - Source and destination must share a currency (no FX yet).
- *   - Optional `lines` are only valid when the destination is a loan —
- *     they categorize the non-principal portion of the payment (interest,
- *     fees). Source leg is `−amount`; destination leg is `amount − Σ lines`
- *     (the principal portion that reduces the loan balance).
+ * Transfers can go between any two accounts, of any type, as long as
+ * they share a currency: a transfer carries one amount, so there's no
+ * FX yet. Optional `lines` categorize part of the amount as cost, such
+ * as the interest and fees in a loan payment. Source leg is `−amount`;
+ * destination leg is `amount − Σ lines` (on a loan, the principal).
  */
 export async function insertLegsAndLines(
   tx: Tx,
@@ -93,9 +91,6 @@ export async function insertLegsAndLines(
   if (parsed.accountId === parsed.destinationAccountId) {
     throw new Error("Source and destination accounts must differ");
   }
-  if (sourceAccount.type === "loan") {
-    throw new Error("Source account cannot be a loan");
-  }
   const destAccount = await findOwnedParent(
     schema.accounts,
     schema.accountGroups,
@@ -111,13 +106,9 @@ export async function insertLegsAndLines(
     );
   }
 
-  // Optional lines: only meaningful when the destination is a loan
-  // (lender deducts interest/fees from each payment). Lines categorize
-  // the non-principal portion; destination leg gets the principal.
+  // Optional lines categorize the part that isn't moved (a lender's
+  // interest and fees); the destination leg gets the rest.
   const lines = parsed.lines ?? [];
-  if (lines.length > 0 && destAccount.type !== "loan") {
-    throw new Error("Lines on a transfer are only allowed for loan payments");
-  }
   const lineMinors = lines.map((l) =>
     parseMoney(l.amount, sourceAccount.currency),
   );

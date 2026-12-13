@@ -11,6 +11,8 @@ import { eq } from "drizzle-orm";
 
 import { db, schema } from "../db/index.js";
 import {
+  seedAccount,
+  seedAccountGroup,
   seedCategory,
   seedWorkspaceAndUser,
   truncateAll,
@@ -76,5 +78,46 @@ describe("bill default lines sharing a new tag", () => {
         `line under ${line.categoryName} carries the shared tag`,
       );
     }
+  });
+});
+
+describe("bill default account", () => {
+  let app: TestApp;
+  before(async () => {
+    app = await buildTestApp();
+  });
+  after(() => app.close());
+  beforeEach(truncateAll);
+
+  it("can be any account in the workspace, a loan included", async () => {
+    const ids = await seedWorkspaceAndUser();
+    const loan = await seedAccount({
+      workspaceId: ids.workspaceId,
+      accountGroupId: await seedAccountGroup(ids.workspaceId),
+      name: "Loan",
+      type: "loan",
+    });
+    const phone = await seedCategory(ids.workspaceId, "Phone", "expense");
+
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/bills",
+      headers: authHeaders(app, ids),
+      payload: {
+        name: "Phone plan",
+        type: "subscription",
+        currency: "USD",
+        frequency: "monthly",
+        defaultPayFromAccountId: loan,
+        defaultLines: [{ amount: "30.00", categoryId: phone }],
+      },
+    });
+    assert.equal(res.statusCode, 201, res.body);
+    const bill = await app.inject({
+      method: "GET",
+      url: `/api/bills/${res.json<{ id: string }>().id}`,
+      headers: authHeaders(app, ids),
+    });
+    assert.equal(bill.json<Bill>().defaultPayFromAccountId, loan);
   });
 });

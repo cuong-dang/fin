@@ -11,6 +11,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import type { AccountPicker } from "@fin/schemas";
 import { sql } from "drizzle-orm";
 
 import { db, schema } from "../db/index.js";
@@ -32,6 +33,7 @@ export async function truncateAll() {
       bills,
       loan_default_line_tags,
       loan_default_lines,
+      account_pickers,
       accounts,
       loans,
       account_groups,
@@ -92,6 +94,9 @@ export type SeedAccountOpts = {
   currency?: string;
   creditLimit?: bigint;
   loanId?: string;
+  /** Rows in `account_pickers`. None by default, unlike the create
+   *  route, which ticks by type. */
+  pickers?: AccountPicker[];
 };
 
 export async function seedAccount(opts: SeedAccountOpts): Promise<string> {
@@ -106,6 +111,12 @@ export async function seedAccount(opts: SeedAccountOpts): Promise<string> {
       loanId: opts.loanId ?? null,
     })
     .returning({ id: schema.accounts.id });
+  const pickers = opts.pickers ?? [];
+  if (pickers.length > 0) {
+    await db
+      .insert(schema.accountPickers)
+      .values(pickers.map((picker) => ({ accountId: row!.id, picker })));
+  }
   return row!.id;
 }
 

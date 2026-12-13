@@ -16,6 +16,59 @@ const newAccountGroupField = optionalTrimmedString(1, 100);
 export const accountType = z.enum(["checking_savings", "credit_card", "loan"]);
 export type AccountType = z.infer<typeof accountType>;
 
+/**
+ * The transaction-form pickers that Settings › Account pickers
+ * controls. Each lists the accounts ticked for it; the rest are under
+ * "Show all accounts". Refunds use the Expense list. Payment from is
+ * where card, loan and bill payments come from, and lists their
+ * default pay-from too.
+ */
+export const accountPicker = z.enum([
+  "expense",
+  "income",
+  "transfer_from",
+  "transfer_to",
+  "payment_from",
+]);
+export type AccountPicker = z.infer<typeof accountPicker>;
+
+export const accountPickerLabels: Record<AccountPicker, string> = {
+  expense: "Expense",
+  income: "Income",
+  transfer_from: "Transfer from",
+  transfer_to: "Transfer to",
+  payment_from: "Payment from",
+};
+
+/**
+ * A Settings › Account pickers save: the pickers each listed account
+ * is ticked for. Accounts left out keep their ticks. Every listed
+ * account has to be active in the workspace (400 otherwise).
+ */
+export const updateAccountPickersBody = z
+  .object({
+    accounts: z
+      .array(
+        z
+          .object({
+            accountId: z.uuid(),
+            pickers: z
+              .array(accountPicker)
+              .refine((ps) => new Set(ps).size === ps.length, {
+                message: "List each picker once",
+              }),
+          })
+          .strict(),
+      )
+      .min(1)
+      .refine(
+        (rows) => new Set(rows.map((r) => r.accountId)).size === rows.length,
+        { message: "List each account once" },
+      ),
+  })
+  .strict();
+export type UpdateAccountPickersBody = z.infer<typeof updateAccountPickersBody>;
+
 // Fields shared by every account-create variant. New account types (e.g.,
 // loan) extend this and add their own `type` literal plus type-specific
 // fields. The discriminated union below picks variants by `type`.
@@ -114,4 +167,6 @@ export type Account = {
   loan: Loan | null;
   archivedAt: string | null;
   excludeFromNetWorth: boolean;
+  /** The pickers this account is ticked for, in `accountPicker` order. */
+  pickers: AccountPicker[];
 };

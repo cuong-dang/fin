@@ -1,9 +1,11 @@
 # TODO
 
-Deferred items from the 2026-12 code review. Line numbers are as of
-that review; prefer the named functions if they've drifted.
+Deferred work. Line numbers are as of when each item was written;
+prefer the named functions if they've drifted.
 
 ## Input errors surface as 500 "Internal error" or a bare "Validation failed"
+
+From the 2026-12 code review.
 
 To be fixed in its own commit.
 
@@ -88,3 +90,30 @@ Likely the source of the "Validation failed" reports.
 7. Route tests asserting the 4xx status and message for each case —
    `buildTestApp` / `authHeaders` in `apps/server/src/test/http.ts` make
    these cheap.
+
+## Account pickers
+
+### Ticks per person
+
+Settings › Account pickers ticks are shared across the workspace
+(`account_pickers` has no `user_id`). Per person is more correct: two
+people sharing a workspace use different cards. It'd add `user_id` to
+the table's key, and a new member would start from the type defaults
+(`defaultPickers` in `apps/server/src/lib/account-pickers.ts`).
+
+### Transfers between currencies
+
+Refused (`apps/server/src/lib/transactions-write.ts:105`), and "Show
+all accounts" still offers them. A transfer carries one amount, so
+without the check $100.00 into a EUR account would arrive as €100.00,
+and into a JPY account as ¥10,000. Allowing it needs a second amount,
+for what arrived, in the form and the server, plus a decision on which
+currency a loan payment's lines are in. The refusal is a plain `Error`,
+so for now the user sees "Internal error" (see the first section).
+
+### Loan payouts count as cash in
+
+Transfers out of a loan are allowed now (a personal loan paying into
+checking), and the cash-flow Net chart counts one as money in
+(`handleNet` in `apps/server/src/lib/analytics.ts`, see its TODO). It's
+debt, not income: decide whether to leave it out.
