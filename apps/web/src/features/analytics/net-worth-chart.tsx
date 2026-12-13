@@ -1,7 +1,13 @@
+import {
+  EmptyState,
+  LoadError,
+  loadError,
+  Loading,
+} from "@/components/load-state";
 import { getNetWorth } from "@/lib/endpoints";
 
 import type { Granularity } from "@fin/schemas";
-import { Card, Stack, Text } from "@mantine/core";
+import { Card, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
 import { ChartTitle } from "./chart-title";
@@ -44,6 +50,8 @@ export function NetWorthChart({
 
   const fmt = useCurrencyFormatters(currency);
 
+  const error = loadError(q);
+
   return (
     <Card>
       <Stack>
@@ -52,11 +60,11 @@ export function NetWorthChart({
           title="Net worth"
         />
         {q.isLoading ? (
-          <Text c="dimmed">Loading…</Text>
-        ) : q.error ? (
-          <Text c="red">Failed to load: {(q.error as Error).message}</Text>
+          <Loading />
+        ) : error ? (
+          <LoadError error={error} />
         ) : buckets.length === 0 ? (
-          <Text c="dimmed">No data for this view.</Text>
+          <EmptyState>No data for this view.</EmptyState>
         ) : (
           <DivergingNetChart
             data={buckets}

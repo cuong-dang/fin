@@ -15,6 +15,11 @@ class ApiError extends Error {
   }
 }
 
+/** True when the API answered 404: the record doesn't exist. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 /**
  * Fetch wrapper. Attaches bearer auth, JSON-encodes bodies, parses JSON
  * responses. Throws ApiError on non-2xx with server's error message.

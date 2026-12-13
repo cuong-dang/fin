@@ -1,5 +1,6 @@
 import { AccountSelect } from "@/components/account-select";
 import { MultiLineEditor, SingleLineEditor } from "@/components/line-editor";
+import { EmptyState } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { localDateKey } from "@/lib/dates";
 import { formatMoneyPlain } from "@/lib/money";
@@ -22,7 +23,6 @@ import {
   SegmentedControl,
   Select,
   Stack,
-  Text,
   TextInput,
 } from "@mantine/core";
 import { type ComponentProps, type ReactNode, useState } from "react";
@@ -360,17 +360,15 @@ export function TransactionForm({
 
   if (accounts.length === 0) {
     return (
-      <Stack>
-        <Text c="dimmed">You need to create an account first.</Text>
-        <Button
-          component={Link}
-          to="/accounts/new"
-          variant="subtle"
-          w="fit-content"
-        >
-          Create account
-        </Button>
-      </Stack>
+      <EmptyState
+        action={
+          <Button component={Link} to="/accounts/new" variant="subtle">
+            Create account
+          </Button>
+        }
+      >
+        You need to create an account first.
+      </EmptyState>
     );
   }
 
@@ -555,17 +553,15 @@ function PaymentCreditCardPicker({
 }) {
   if (ccAccounts.length === 0) {
     return (
-      <Stack>
-        <Text c="dimmed">No credit-card accounts yet.</Text>
-        <Button
-          component={Link}
-          to="/accounts/new"
-          variant="subtle"
-          w="fit-content"
-        >
-          Create credit-card account
-        </Button>
-      </Stack>
+      <EmptyState
+        action={
+          <Button component={Link} to="/accounts/new" variant="subtle">
+            Create credit-card account
+          </Button>
+        }
+      >
+        No credit-card accounts yet.
+      </EmptyState>
     );
   }
   return (
@@ -592,17 +588,15 @@ function PaymentLoanPicker({
 }) {
   if (loanAccounts.length === 0) {
     return (
-      <Stack>
-        <Text c="dimmed">No loan accounts yet.</Text>
-        <Button
-          component={Link}
-          to="/accounts/new"
-          variant="subtle"
-          w="fit-content"
-        >
-          Create loan account
-        </Button>
-      </Stack>
+      <EmptyState
+        action={
+          <Button component={Link} to="/accounts/new" variant="subtle">
+            Create loan account
+          </Button>
+        }
+      >
+        No loan accounts yet.
+      </EmptyState>
     );
   }
   return (
@@ -636,17 +630,15 @@ function PaymentBillPicker({
 }) {
   if (totalBills === 0) {
     return (
-      <Stack>
-        <Text c="dimmed">No bills yet.</Text>
-        <Button
-          component={Link}
-          to="/bills/new"
-          variant="subtle"
-          w="fit-content"
-        >
-          Create bill
-        </Button>
-      </Stack>
+      <EmptyState
+        action={
+          <Button component={Link} to="/bills/new" variant="subtle">
+            Create bill
+          </Button>
+        }
+      >
+        No bills yet.
+      </EmptyState>
     );
   }
   const GROUP_LABEL: Record<BillType, string> = {

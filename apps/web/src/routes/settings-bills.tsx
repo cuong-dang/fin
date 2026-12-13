@@ -1,3 +1,4 @@
+import { EmptyState, loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { SectionHeader } from "@/components/section-header";
 import { listBills } from "@/lib/endpoints";
@@ -22,6 +23,10 @@ export function SettingsBillsRoute() {
   const active = all.filter((b) => b.cancelledAt === null);
   const cancelled = all.filter((b) => b.cancelledAt !== null);
 
+  if (q.isLoading) return null;
+  const error = loadError(q);
+  if (error) return <PageLoadError error={error} title="Bills" />;
+
   return (
     <PageShell
       right={
@@ -32,7 +37,7 @@ export function SettingsBillsRoute() {
       title="Bills"
     >
       {all.length === 0 ? (
-        <Text c="dimmed">No bills yet.</Text>
+        <EmptyState>No bills yet.</EmptyState>
       ) : (
         <Stack>
           {active.length > 0 && (

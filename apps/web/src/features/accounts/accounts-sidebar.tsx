@@ -1,3 +1,9 @@
+import {
+  EmptyState,
+  LoadError,
+  loadError,
+  Loading,
+} from "@/components/load-state";
 import { SectionHeader } from "@/components/section-header";
 import { groupBy } from "@/lib/collections";
 import {
@@ -10,6 +16,7 @@ import { formatMoney } from "@/lib/money";
 import type { Account, AccountGroup, RecurringFrequency } from "@fin/schemas";
 import {
   ActionIcon,
+  Box,
   Divider,
   Group,
   NavLink,
@@ -46,6 +53,7 @@ export function AccountsSidebar() {
   const netWorth = totalsByCurrency(
     accounts.filter((a) => !a.excludeFromNetWorth),
   );
+  const error = loadError(groupsQ, accountsQ);
 
   // Collapsed-group state, persisted to localStorage.
   const [collapsed, setCollapsed] = useState<Set<string>>(loadCollapsed);
@@ -74,13 +82,15 @@ export function AccountsSidebar() {
       {/* Account groups and accounts */}
       <ScrollArea flex={1}>
         {groupsQ.isLoading || accountsQ.isLoading ? (
-          <Text c="dimmed" px="xs">
-            Loading...
-          </Text>
+          <Box px="xs">
+            <Loading />
+          </Box>
+        ) : error ? (
+          <Box px="xs">
+            <LoadError error={error} />
+          </Box>
         ) : visibleGroups.length === 0 ? (
-          <Text c="dimmed" px="xs">
-            No accounts yet.
-          </Text>
+          <EmptyState>No accounts yet.</EmptyState>
         ) : (
           visibleGroups.map((g) => (
             <GroupSection
@@ -92,12 +102,6 @@ export function AccountsSidebar() {
               onToggle={() => toggleCollapse(g.id)}
             />
           ))
-        )}
-
-        {(groupsQ.error || accountsQ.error) && (
-          <Text c="red" px="xs">
-            Error loading groups or accounts.
-          </Text>
         )}
       </ScrollArea>
     </Stack>

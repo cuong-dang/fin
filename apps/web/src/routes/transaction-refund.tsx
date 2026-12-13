@@ -1,7 +1,9 @@
 import { AccountSelect } from "@/components/account-select";
+import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
 import { primaryLabel } from "@/features/transactions/tx-display";
+import { isNotFound } from "@/lib/api";
 import { localDateKey } from "@/lib/dates";
 import {
   createTransaction,
@@ -51,7 +53,12 @@ export function TransactionRefundRoute() {
   const accountsQ = useQuery({ queryKey: ["accounts"], queryFn: listAccounts });
 
   if (txQ.isLoading || accountsQ.isLoading) return null;
-  if (txQ.error || !txQ.data) return <NotFoundRoute />;
+  const error = loadError(txQ, accountsQ);
+  // A missing transaction (404) leaves no data, so it lands on Not found.
+  if (error && !isNotFound(error)) {
+    return <PageLoadError error={error} title="Create refund" />;
+  }
+  if (!txQ.data) return <NotFoundRoute />;
   const original = txQ.data;
 
   // Refund can only target a completed expense — guard at the route

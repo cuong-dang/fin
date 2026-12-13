@@ -1,3 +1,9 @@
+import {
+  EmptyState,
+  LoadError,
+  loadError,
+  Loading,
+} from "@/components/load-state";
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 import { getCashFlow, listAccountGroups } from "@/lib/endpoints";
 import {
@@ -9,7 +15,7 @@ import {
 import type { Granularity } from "@fin/schemas";
 import type { AnalyticsChartResponse } from "@fin/schemas";
 import { LineChart, type LineChartSeries } from "@mantine/charts";
-import { Card, Group, SegmentedControl, Stack, Text } from "@mantine/core";
+import { Card, Group, SegmentedControl, Stack } from "@mantine/core";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -134,7 +140,7 @@ export function CashFlowComparisonChart({
   });
 
   const isLoading = queries.some((q) => q.isLoading);
-  const firstError = queries.find((q) => q.error)?.error as Error | undefined;
+  const firstError = loadError(...queries);
 
   // Build the merged chart rows: { day: 1, "This month": 50, "Last month": 30, ... }.
   // Per period, sum the chosen direction's bucketed values cumulatively
@@ -203,13 +209,13 @@ export function CashFlowComparisonChart({
         </Group>
         <div ref={wrapperRef}>
           {periods.length === 0 ? (
-            <Text c="dimmed">Not applicable for daily granularity.</Text>
+            <EmptyState>Not applicable for daily granularity.</EmptyState>
           ) : isLoading ? (
-            <Text c="dimmed">Loading…</Text>
+            <Loading />
           ) : firstError ? (
-            <Text c="red">Failed to load: {firstError.message}</Text>
+            <LoadError error={firstError} />
           ) : data.length === 0 ? (
-            <Text c="dimmed">No data for this view.</Text>
+            <EmptyState>No data for this view.</EmptyState>
           ) : (
             <LineChart
               key={resetKey}

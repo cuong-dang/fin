@@ -1,10 +1,12 @@
 import { DangerZone } from "@/components/danger-zone";
+import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
 import {
   type InitialTxValues,
   TransactionForm,
 } from "@/features/transactions/transaction-form";
+import { isNotFound } from "@/lib/api";
 import {
   deleteTransaction,
   getTransaction,
@@ -76,11 +78,17 @@ export function TransactionEditRoute() {
     txQ.isLoading ||
     accountsQ.isLoading ||
     categoriesQ.isLoading ||
+    tagsQ.isLoading ||
     billsQ.isLoading
   ) {
     return null;
   }
-  if (txQ.error || !txQ.data) return <NotFoundRoute />;
+  const error = loadError(txQ, accountsQ, categoriesQ, tagsQ, billsQ);
+  // A missing transaction (404) leaves no data, so it lands on Not found.
+  if (error && !isNotFound(error)) {
+    return <PageLoadError error={error} title="Edit transaction" />;
+  }
+  if (!txQ.data) return <NotFoundRoute />;
   const tx = txQ.data;
 
   function go() {

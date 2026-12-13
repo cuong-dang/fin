@@ -1,3 +1,9 @@
+import {
+  EmptyState,
+  LoadError,
+  loadError,
+  Loading,
+} from "@/components/load-state";
 import { SectionHeader } from "@/components/section-header";
 import { groupBy } from "@/lib/collections";
 import { formatDayHeader, localDateKey } from "@/lib/dates";
@@ -180,16 +186,14 @@ export function TransactionsList({
     setLocalByDay(reordered);
   }
 
-  if (q.isError)
-    return <Text c="red">Failed to load: {(q.error as Error).message}</Text>;
-  if (q.isLoading) return <Text c="dimmed">Loading...</Text>;
+  const error = loadError(q);
+  if (error) return <LoadError error={error} />;
+  if (q.isLoading) return <Loading />;
 
   return (
     <>
       {pending.length === 0 && localByDay.size === 0 && (
-        <Text c="dimmed" ta="center">
-          No transactions yet.
-        </Text>
+        <EmptyState>No transactions yet.</EmptyState>
       )}
       {pending.length > 0 && (
         <Section title="Pending">

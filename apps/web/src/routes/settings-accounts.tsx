@@ -1,4 +1,5 @@
 import { DestructiveIconButton } from "@/components/destructive-icon-button.js";
+import { EmptyState, loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell.js";
 import { SectionHeader } from "@/components/section-header.js";
 import { groupBy } from "@/lib/collections.js";
@@ -40,6 +41,10 @@ export function SettingsAccountsRoute() {
   const archived = allAccounts.filter((a) => a.archivedAt !== null);
   const byGroup = groupBy(active, (a) => a.accountGroupId);
 
+  if (groupsQ.isLoading || accountsQ.isLoading) return null;
+  const error = loadError(groupsQ, accountsQ);
+  if (error) return <PageLoadError error={error} title="Accounts" />;
+
   return (
     <PageShell
       right={
@@ -50,7 +55,7 @@ export function SettingsAccountsRoute() {
       title="Accounts"
     >
       {groups.length === 0 ? (
-        <Text c="dimmed">No accounts yet.</Text>
+        <EmptyState>No accounts yet.</EmptyState>
       ) : (
         <Stack>
           {groups.map((g) => (
@@ -103,7 +108,7 @@ function GroupSection({
       <Divider />
 
       {accounts.length === 0 ? (
-        <Text c="dimmed">No accounts yet.</Text>
+        <EmptyState>No accounts yet.</EmptyState>
       ) : (
         <Stack>
           {accounts.map((a) => (

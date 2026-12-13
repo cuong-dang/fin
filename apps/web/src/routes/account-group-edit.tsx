@@ -1,3 +1,4 @@
+import { loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { listAccountGroups, updateAccountGroup } from "@/lib/endpoints";
 
@@ -17,6 +18,8 @@ export function AccountGroupEditRoute() {
   });
   const group = groupsQ.data?.find((g) => g.id === id);
   if (groupsQ.isLoading) return null;
+  const error = loadError(groupsQ);
+  if (error) return <PageLoadError error={error} title="Edit account group" />;
   if (!group) return <NotFoundRoute />;
   return <Form group={group} />;
 }

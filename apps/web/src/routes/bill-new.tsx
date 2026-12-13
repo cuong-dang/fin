@@ -1,3 +1,4 @@
+import { loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { BillForm } from "@/features/bills/bill-form";
 import {
@@ -35,6 +36,8 @@ export function BillNewRoute() {
   if (accountsQ.isLoading || categoriesQ.isLoading || tagsQ.isLoading) {
     return null;
   }
+  const error = loadError(accountsQ, categoriesQ, tagsQ);
+  if (error) return <PageLoadError error={error} title="New bill" />;
 
   return (
     <PageShell title="New bill" withBackLink={false}>
