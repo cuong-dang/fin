@@ -57,7 +57,7 @@ export function TransactionRefundRoute() {
   const error = loadError(txQ, accountsQ);
   // A missing transaction (404) leaves no data, so it lands on Not found.
   if (error && !isNotFound(error)) {
-    return <PageLoadError error={error} title="Create refund" />;
+    return <PageLoadError error={error} title="New refund" />;
   }
   if (!txQ.data) return <NotFoundRoute />;
   const original = txQ.data;
@@ -66,7 +66,7 @@ export function TransactionRefundRoute() {
   // boundary, since the server will reject anything else with 422.
   if (original.type !== "expense" || original.date === null) {
     return (
-      <PageShell title="Refund">
+      <PageShell title="New refund">
         <Alert color="yellow">
           Only completed expense transactions can be refunded.
         </Alert>
@@ -162,7 +162,7 @@ function RefundForm({
   };
 
   return (
-    <PageShell title="Create refund" withBackLink={false}>
+    <PageShell title="New refund" withBackLink={false}>
       <form onSubmit={handleSubmit}>
         <Stack>
           <Card>
