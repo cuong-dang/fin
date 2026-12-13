@@ -4,6 +4,7 @@ import {
   createTheme,
   Group,
   NavLink,
+  Select,
   Stack,
   Text,
   Tooltip,
@@ -37,6 +38,13 @@ export const theme = createTheme({
     NavLink: NavLink.extend({
       defaultProps: {
         px: "xs",
+      },
+    }),
+    // Tapping the selected option would clear it, emptying a required
+    // field. Optional fields clear with `clearable` (the X) instead.
+    Select: Select.extend({
+      defaultProps: {
+        allowDeselect: false,
       },
     }),
     Stack: Stack.extend({
