@@ -76,7 +76,7 @@ export function SingleLineEditor({
         w="fit-content"
         onClick={onSplit}
       >
-        Add expense line
+        Add line
       </Button>
     </Stack>
   );
@@ -174,7 +174,7 @@ export function MultiLineEditor({
         w="fit-content"
         onClick={onAdd}
       >
-        Add expense line
+        Add line
       </Button>
       {!amountOptional && (
         <Card>
