@@ -53,10 +53,7 @@ function findOwnedByValues<T extends OwnedTable, C extends PgColumn>(
   values: GetColumnData<C>[],
   workspaceId: string,
 ): Promise<InferSelectModel<T>[]>;
-async function findOwnedByValues<
-  T extends OwnedTable,
-  C extends PgColumn,
->(
+async function findOwnedByValues<T extends OwnedTable, C extends PgColumn>(
   table: T,
   column: C,
   valueOrValues: GetColumnData<C> | GetColumnData<C>[],
