@@ -18,6 +18,20 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 
 /**
+ * A blank line for a form to start from or add. It fills in every
+ * field that TransactionLineBody leaves optional, which the editors
+ * below assert are present.
+ */
+export const emptyLine = (): TransactionLineBody => ({
+  amount: "",
+  categoryId: "",
+  newCategoryName: "",
+  subcategoryId: "",
+  newSubcategoryName: "",
+  tagNames: [],
+});
+
+/**
  * One-line editor: a single amount + category + tags. Used by transaction
  * forms (income/expense single line), bill forms (one default
  * line), and loan default lines. The "Add line" button promotes the host
@@ -135,8 +149,8 @@ export function MultiLineEditor({
                 <X size={14} />
               </ActionIcon>
             </Group>
-            {/* All the following type assertions are guaranteed by `emptyLine` in
-            account-form-fields. */}
+            {/* All the following type assertions are guaranteed by
+            `emptyLine`. */}
             <CategorySelector
               categories={categories}
               categoryId={line.categoryId!}

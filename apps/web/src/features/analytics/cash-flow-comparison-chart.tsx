@@ -5,18 +5,14 @@ import {
   Loading,
 } from "@/components/load-state";
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
-import { getCashFlow, listAccountGroups } from "@/lib/endpoints";
-import {
-  isStringArrayOrNull,
-  oneOf,
-  usePersistedState,
-} from "@/lib/use-persisted-state";
+import { getCashFlow } from "@/lib/endpoints";
+import { oneOf, usePersistedState } from "@/lib/use-persisted-state";
 
 import type { Granularity } from "@fin/schemas";
 import type { AnalyticsChartResponse } from "@fin/schemas";
 import { LineChart, type LineChartSeries } from "@mantine/charts";
 import { Card, Group, SegmentedControl, Stack } from "@mantine/core";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { POINT_LABEL_MARGIN_RIGHT } from "./chart-config";
@@ -27,6 +23,7 @@ import {
   monthOfPeriod,
   type Period,
 } from "./period-comparison";
+import { useAccountGroupFilter } from "./use-account-group-filter";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 import { useTouchAwareTooltip } from "./use-touch-aware-tooltip";
 
@@ -74,28 +71,15 @@ export function CashFlowComparisonChart({
     oneOf(["out", "in"]),
   );
 
-  const groupsQ = useQuery({
-    queryKey: ["account-groups"],
-    queryFn: listAccountGroups,
-  });
-  const groups = useMemo(() => groupsQ.data ?? [], [groupsQ.data]);
-
-  // See `CashFlowChart` for the multi-select semantics — same here.
   // Persisted under its own key: this chart's filter is independent
   // of the main cash-flow chart's, matching pre-persistence behavior.
-  const [selectedGroupIds, setSelectedGroupIds] = usePersistedState<
-    string[] | null
-  >("fin:charts.cash-flow-comparison.groupIds", null, isStringArrayOrNull);
-  const allGroupIds = useMemo(() => groups.map((g) => g.id), [groups]);
-  const accountGroupIds = useMemo(() => {
-    if (selectedGroupIds === null) return undefined;
-    if (
-      selectedGroupIds.length === allGroupIds.length &&
-      selectedGroupIds.every((id) => allGroupIds.includes(id))
-    )
-      return undefined;
-    return selectedGroupIds;
-  }, [selectedGroupIds, allGroupIds]);
+  const {
+    groups,
+    selectedGroupIds,
+    setSelectedGroupIds,
+    accountGroupIds,
+    filterIsEmpty,
+  } = useAccountGroupFilter("fin:charts.cash-flow-comparison.groupIds");
 
   // Recompute period ranges only when the granularity changes (today
   // shifts at midnight; a stale "today" for the lifetime of a tab is
@@ -108,12 +92,6 @@ export function CashFlowComparisonChart({
   // `dayOfPeriod` for daily buckets, `monthOfPeriod` for monthly.
   const bucketGranularity = granularity === "yearly" ? "monthly" : "daily";
   const bucketIndex = granularity === "yearly" ? monthOfPeriod : dayOfPeriod;
-
-  // Same trick as `CashFlowChart`: if the user has explicitly emptied
-  // the multi-select, skip the fetch (empty array serializes to no
-  // query param, which the server would misread as "no filter").
-  const filterIsEmpty =
-    selectedGroupIds !== null && selectedGroupIds.length === 0;
 
   const queries = useQueries({
     queries: periods.map((p) => ({

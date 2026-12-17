@@ -1,5 +1,9 @@
 import { AccountSelect } from "@/components/account-select";
-import { MultiLineEditor, SingleLineEditor } from "@/components/line-editor";
+import {
+  emptyLine,
+  MultiLineEditor,
+  SingleLineEditor,
+} from "@/components/line-editor";
 import { EmptyState } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { localDateKey } from "@/lib/dates";
@@ -70,15 +74,6 @@ export type InitialTxValues = {
   lines: TransactionLineBody[];
   billId: string;
 };
-
-const emptyLine = (): TransactionLineBody => ({
-  amount: "",
-  categoryId: "",
-  newCategoryName: "",
-  subcategoryId: "",
-  newSubcategoryName: "",
-  tagNames: [],
-});
 
 export function TransactionForm({
   accounts,

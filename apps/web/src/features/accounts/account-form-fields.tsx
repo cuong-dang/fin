@@ -1,6 +1,7 @@
 import { AccountSelect } from "@/components/account-select";
-import { MultiLineEditor } from "@/components/line-editor";
+import { emptyLine, MultiLineEditor } from "@/components/line-editor";
 import { MoneyField } from "@/components/money-field";
+import { RECURRING_FREQUENCY_OPTIONS } from "@/lib/recurring-frequency";
 
 import type {
   Account,
@@ -11,23 +12,6 @@ import type {
 } from "@fin/schemas";
 import { Select } from "@mantine/core";
 import type { Dispatch, SetStateAction } from "react";
-
-const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
-  { value: "weekly", label: "Weekly" },
-  { value: "biweekly", label: "Biweekly" },
-  { value: "monthly", label: "Monthly" },
-  { value: "quarterly", label: "Quarterly" },
-  { value: "yearly", label: "Yearly" },
-];
-
-const emptyLine = (): TransactionLineBody => ({
-  amount: "",
-  categoryId: "",
-  newCategoryName: "",
-  subcategoryId: "",
-  newSubcategoryName: "",
-  tagNames: [],
-});
 
 /**
  * Credit-card-specific fields: limit + default pay-from account. Used by
@@ -121,7 +105,7 @@ export function LoanPlanFields({
         onChange={setAmountPerPeriod}
       />
       <Select
-        data={FREQUENCY_OPTIONS}
+        data={RECURRING_FREQUENCY_OPTIONS}
         label="Frequency"
         required
         value={frequency}
