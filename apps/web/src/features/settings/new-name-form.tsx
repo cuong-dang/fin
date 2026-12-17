@@ -9,7 +9,6 @@ export function NewNameForm({
   invalidate,
 }: {
   placeholder: string;
-  submitLabel?: string;
   onSubmit: (name: string) => Promise<unknown>;
   invalidate: string[][];
 }) {

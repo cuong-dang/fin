@@ -135,7 +135,6 @@ function Form({
             <Button
               color="teal"
               variant="light"
-              w="fit-content"
               onClick={() => resume.mutate()}
             >
               Resume bill
@@ -144,7 +143,6 @@ function Form({
             <Button
               color="orange"
               variant="light"
-              w="fit-content"
               onClick={() => {
                 if (
                   confirm(
@@ -161,7 +159,6 @@ function Form({
           <Button
             color="red"
             variant="light"
-            w="fit-content"
             onClick={() => {
               if (
                 confirm(

@@ -183,12 +183,7 @@ export function MoneyField({
           readOnly={isCoarsePointer}
           required={required}
           rightSection={
-            <ActionIcon
-              aria-label="Open calculator"
-              size="sm"
-              variant="subtle"
-              onClick={toggle}
-            >
+            <ActionIcon aria-label="Open calculator" size="sm" onClick={toggle}>
               <Calculator size={16} />
             </ActionIcon>
           }

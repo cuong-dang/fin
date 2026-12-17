@@ -257,7 +257,7 @@ function BudgetRow({
   return (
     <Stack gap={0}>
       <Group justify="space-between">
-        <Group gap={6}>
+        <Group>
           <Text>{label}</Text>
           {snapshot.parentRollup && (
             <Tooltip

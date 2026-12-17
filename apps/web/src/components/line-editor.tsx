@@ -56,7 +56,7 @@ export function SingleLineEditor({
         subcategoryId={line.subcategoryId!}
       />
       <MoneyField
-        label={amountOptional ? "Amount" : "Amount"}
+        label="Amount"
         min={0}
         required={!amountOptional}
         value={line.amount}
@@ -203,9 +203,10 @@ export function MultiLineEditor({
  * The synthetic "(new)" option's value is `""` — the same sentinel
  * the form state already uses for "no id assigned yet"
  * (`categoryId === ""`), so the picker doesn't need an extra magic
- * string. Mantine's clearable button returns `null` (not `""`), so
- * tapping the synthetic option stays unambiguously distinguishable
- * from clearing the field.
+ * string. The option exists only while it's selected, and tapping a
+ * selected option doesn't call `onChange` (the theme turns off
+ * `allowDeselect`), so the pick handlers never see `""`. Clearing the
+ * field with its X sends `null`.
  */
 function CategorySelector({
   categories,
@@ -238,9 +239,6 @@ function CategorySelector({
   ];
 
   function pickCategory(v: string | null) {
-    // Tapping the "(new)" pseudo-option is a no-op — it's already
-    // selected, and there's no id to assign.
-    if (v === "") return;
     const match = categories.find((c) => c.id === v);
     setCategoryId(match?.id ?? "");
     setNewCategoryName("");
@@ -266,7 +264,6 @@ function CategorySelector({
   ];
 
   function pickSubcategory(v: string | null) {
-    if (v === "") return;
     const match = subcategoriesForPicker.find((s) => s.id === v);
     setSubcategoryId(match?.id ?? "");
     setNewSubcategoryName("");

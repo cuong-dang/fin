@@ -623,11 +623,9 @@ function PaymentLoanPicker({
   );
 }
 
-// Single picker covering all bill types. Mantine `Select` (vs the
-// `NativeSelect` used elsewhere in this form) is required because we
-// want grouped options. Bills are grouped by `type` so the user can
-// scroll-with-context. Search is deliberately off — see AccountSelect
-// comment for the rationale.
+// Single picker covering all bill types. Bills are grouped by `type`
+// so the user can scroll-with-context. Search is deliberately off —
+// see AccountSelect comment for the rationale.
 function PaymentBillPicker({
   billOptions,
   billId,
