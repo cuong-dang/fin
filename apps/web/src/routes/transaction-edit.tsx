@@ -98,205 +98,232 @@ export function TransactionEditRoute() {
     goBack();
   }
 
+  // `key`: another transaction gets a fresh form, while a refetch of
+  // this one keeps your unsaved edits.
   if (tx.type === "adjustment") {
-    return <AdjustmentEdit tx={tx} />;
+    return <AdjustmentEdit key={tx.id} tx={tx} onCancel={goBack} onDone={go} />;
   }
   if (tx.type === "refund") {
-    return <RefundView tx={tx} />;
+    return <RefundView tx={tx} onDone={go} />;
   }
 
   return (
     <FullEdit
+      key={tx.id}
       accounts={accountsQ.data ?? []}
       bills={billsQ.data ?? []}
       categories={categoriesQ.data ?? []}
       tags={tagsQ.data ?? []}
       tx={tx}
+      onCancel={goBack}
+      onDone={go}
     />
   );
+}
 
-  function FullEdit(props: {
-    tx: EnrichedTransaction;
-    accounts: Awaited<ReturnType<typeof listAccounts>>;
-    bills: Awaited<ReturnType<typeof listBills>>;
-    categories: Awaited<ReturnType<typeof listCategories>>;
-    tags: Awaited<ReturnType<typeof listTags>>;
-  }) {
-    const mutation = useMutation({
-      mutationFn: (body: Parameters<typeof updateTransaction>[1]) =>
-        updateTransaction(props.tx.id, body),
-      onSuccess: go,
-    });
-    const del = useMutation({
-      mutationFn: () => deleteTransaction(props.tx.id),
-      onSuccess: go,
-      onError: (e) => alert((e as Error).message),
-    });
+// FullEdit, RefundView and AdjustmentEdit live at the top level, not
+// inside TransactionEditRoute. A component declared inside another is
+// a new component on every render, so React would rebuild it, dropping
+// unsaved edits, whenever one of the route's queries got new data.
 
-    const initial = deriveInitial(props.tx);
+function FullEdit(props: {
+  tx: EnrichedTransaction;
+  accounts: Awaited<ReturnType<typeof listAccounts>>;
+  bills: Awaited<ReturnType<typeof listBills>>;
+  categories: Awaited<ReturnType<typeof listCategories>>;
+  tags: Awaited<ReturnType<typeof listTags>>;
+  /** After a save or delete: refresh the lists and go back. */
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const mutation = useMutation({
+    mutationFn: (body: Parameters<typeof updateTransaction>[1]) =>
+      updateTransaction(props.tx.id, body),
+    onSuccess: props.onDone,
+  });
+  const del = useMutation({
+    mutationFn: () => deleteTransaction(props.tx.id),
+    onSuccess: props.onDone,
+    onError: (e) => alert((e as Error).message),
+  });
 
-    const canRefund = props.tx.type === "expense" && props.tx.date !== null;
+  const initial = deriveInitial(props.tx);
 
-    return (
-      <PageShell title="Edit transaction" withBackLink={false}>
-        <TransactionForm
-          accounts={props.accounts}
-          bills={props.bills}
-          categories={props.categories}
-          error={mutation.error ? (mutation.error as Error).message : null}
-          extraActions={
-            canRefund ? (
-              <Button
-                color="teal"
-                component={Link}
-                to={`/transactions/${props.tx.id}/refund`}
-                variant="light"
-              >
-                Refund
-              </Button>
-            ) : null
-          }
-          initialValues={initial}
-          pending={mutation.isPending}
-          submitLabel="Save"
-          tags={props.tags}
-          onCancel={goBack}
-          onSubmit={(body) => mutation.mutate(body)}
-        />
-        <DangerZone description="Deleting removes this transaction along with its legs and lines.">
-          <Button
-            color="red"
-            variant="light"
-            w="fit-content"
-            onClick={() => {
-              if (
-                confirm(
-                  "Delete this transaction? Its legs and lines will be removed. This cannot be undone.",
-                )
-              ) {
-                del.mutate();
-              }
-            }}
-          >
-            Delete transaction
-          </Button>
-        </DangerZone>
-      </PageShell>
-    );
-  }
+  const canRefund = props.tx.type === "expense" && props.tx.date !== null;
 
-  function RefundView({ tx }: { tx: EnrichedTransaction }) {
-    // Refunds are read-only post-create in v1. UX simplification, not
-    // an analytics requirement: editing would need TransactionForm to
-    // learn `type: 'refund'` and surface the (immutable)
-    // `refundedTransactionId`. Refunds are typically small + few, so
-    // delete-and-recreate is fine for now.
-    const del = useMutation({
-      mutationFn: () => deleteTransaction(tx.id),
-      onSuccess: go,
-      onError: (e) => alert((e as Error).message),
-    });
-    return (
-      <PageShell title="Refund">
-        <Stack>
-          <Alert>
-            Refund transactions are read-only. Delete and create a new refund if
-            changes are needed.
-          </Alert>
-          <DangerZone description="Deleting removes this refund and its leg/lines. The original transaction is unaffected.">
+  return (
+    <PageShell title="Edit transaction" withBackLink={false}>
+      <TransactionForm
+        accounts={props.accounts}
+        bills={props.bills}
+        categories={props.categories}
+        error={mutation.error ? (mutation.error as Error).message : null}
+        extraActions={
+          canRefund ? (
             <Button
-              color="red"
+              color="teal"
+              component={Link}
+              to={`/transactions/${props.tx.id}/refund`}
               variant="light"
-              w="fit-content"
-              onClick={() => {
-                if (confirm("Delete this refund? This cannot be undone.")) {
-                  del.mutate();
-                }
-              }}
             >
-              Delete refund
+              Refund
             </Button>
-          </DangerZone>
-        </Stack>
-      </PageShell>
-    );
-  }
-
-  function AdjustmentEdit({ tx }: { tx: EnrichedTransaction }) {
-    const leg = tx.legs[0];
-    const [amount, setAmount] = useState(
-      formatMoneyPlain(BigInt(leg.amount), leg.accountCurrency),
-    );
-    const [date, setDate] = useState(tx.date ?? "");
-    const [description, setDescription] = useState(tx.description ?? "");
-    const mutation = useMutation({
-      mutationFn: () =>
-        updateAdjustmentTransaction(tx.id, {
-          date,
-          amount,
-          description: description || undefined,
-        }),
-      onSuccess: go,
-    });
-    const del = useMutation({
-      mutationFn: () => deleteTransaction(tx.id),
-      onSuccess: go,
-      onError: (e) => alert((e as Error).message),
-    });
-
-    return (
-      <PageShell title="Edit transaction" withBackLink={false}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            mutation.mutate();
+          ) : null
+        }
+        initialValues={initial}
+        pending={mutation.isPending}
+        submitLabel="Save"
+        tags={props.tags}
+        onCancel={props.onCancel}
+        onSubmit={(body) => mutation.mutate(body)}
+      />
+      <DangerZone description="Deleting removes this transaction along with its legs and lines.">
+        <Button
+          color="red"
+          variant="light"
+          w="fit-content"
+          onClick={() => {
+            if (
+              confirm(
+                "Delete this transaction? Its legs and lines will be removed. This cannot be undone.",
+              )
+            ) {
+              del.mutate();
+            }
           }}
         >
-          <Stack>
-            <MoneyField label="Amount" value={amount} onChange={setAmount} />
-            <TextInput
-              label="Date"
-              required
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-            <TextInput
-              label="Description"
-              maxLength={500}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-            {mutation.error && (
-              <Alert color="red">{(mutation.error as Error).message}</Alert>
-            )}
-            <Group>
-              <Button loading={mutation.isPending} type="submit">
-                Save
-              </Button>
-              <Button variant="subtle" onClick={goBack}>
-                Cancel
-              </Button>
-            </Group>
-          </Stack>
-        </form>
-        <DangerZone description="Deleting removes this transaction along with its legs and lines.">
+          Delete transaction
+        </Button>
+      </DangerZone>
+    </PageShell>
+  );
+}
+
+function RefundView({
+  tx,
+  onDone,
+}: {
+  tx: EnrichedTransaction;
+  onDone: () => void;
+}) {
+  // Refunds are read-only post-create in v1. UX simplification, not
+  // an analytics requirement: editing would need TransactionForm to
+  // learn `type: 'refund'` and surface the (immutable)
+  // `refundedTransactionId`. Refunds are typically small + few, so
+  // delete-and-recreate is fine for now.
+  const del = useMutation({
+    mutationFn: () => deleteTransaction(tx.id),
+    onSuccess: onDone,
+    onError: (e) => alert((e as Error).message),
+  });
+  return (
+    <PageShell title="Refund">
+      <Stack>
+        <Alert>
+          Refund transactions are read-only. Delete and create a new refund if
+          changes are needed.
+        </Alert>
+        <DangerZone description="Deleting removes this refund and its leg/lines. The original transaction is unaffected.">
           <Button
             color="red"
             variant="light"
             w="fit-content"
             onClick={() => {
-              if (confirm("Delete this transaction? This cannot be undone.")) {
+              if (confirm("Delete this refund? This cannot be undone.")) {
                 del.mutate();
               }
             }}
           >
-            Delete transaction
+            Delete refund
           </Button>
         </DangerZone>
-      </PageShell>
-    );
-  }
+      </Stack>
+    </PageShell>
+  );
+}
+
+function AdjustmentEdit({
+  tx,
+  onDone,
+  onCancel,
+}: {
+  tx: EnrichedTransaction;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const leg = tx.legs[0];
+  const [amount, setAmount] = useState(
+    formatMoneyPlain(BigInt(leg.amount), leg.accountCurrency),
+  );
+  const [date, setDate] = useState(tx.date ?? "");
+  const [description, setDescription] = useState(tx.description ?? "");
+  const mutation = useMutation({
+    mutationFn: () =>
+      updateAdjustmentTransaction(tx.id, {
+        date,
+        amount,
+        description: description || undefined,
+      }),
+    onSuccess: onDone,
+  });
+  const del = useMutation({
+    mutationFn: () => deleteTransaction(tx.id),
+    onSuccess: onDone,
+    onError: (e) => alert((e as Error).message),
+  });
+
+  return (
+    <PageShell title="Edit transaction" withBackLink={false}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          mutation.mutate();
+        }}
+      >
+        <Stack>
+          <MoneyField label="Amount" value={amount} onChange={setAmount} />
+          <TextInput
+            label="Date"
+            required
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          <TextInput
+            label="Description"
+            maxLength={500}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+          {mutation.error && (
+            <Alert color="red">{(mutation.error as Error).message}</Alert>
+          )}
+          <Group>
+            <Button loading={mutation.isPending} type="submit">
+              Save
+            </Button>
+            <Button variant="subtle" onClick={onCancel}>
+              Cancel
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+      <DangerZone description="Deleting removes this transaction along with its legs and lines.">
+        <Button
+          color="red"
+          variant="light"
+          w="fit-content"
+          onClick={() => {
+            if (confirm("Delete this transaction? This cannot be undone.")) {
+              del.mutate();
+            }
+          }}
+        >
+          Delete transaction
+        </Button>
+      </DangerZone>
+    </PageShell>
+  );
 }
 
 function deriveInitial(tx: EnrichedTransaction): InitialTxValues {
