@@ -1,9 +1,10 @@
 import {
+  ChartLegend,
   ChartTooltip,
   CompositeChart,
   type CompositeChartSeries,
 } from "@mantine/charts";
-import { ColorSwatch, Text, UnstyledButton } from "@mantine/core";
+import { Box, ColorSwatch, UnstyledButton } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
@@ -212,20 +213,10 @@ export function SortedBarChart({
   }) => {
     if (!payload) return null;
     const items = [...payload].filter((p) => p.color !== "none");
+    // Mantine's own legend classes, as in LegendItemRow. The legend
+    // sits above the plot, so it takes the top position's padding.
     return (
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          height: "100%",
-          // Match Mantine's `.m_847eaf[data-position='top']` rule —
-          // creates breathing room between the legend and the
-          // chart's plotting area below.
-          paddingBottom: "var(--mantine-spacing-md)",
-        }}
-      >
+      <Box className={ChartLegend.classes.legend} mod={{ position: "top" }}>
         {items.map((item) => {
           const key =
             typeof item.dataKey === "string" || typeof item.dataKey === "number"
@@ -248,7 +239,7 @@ export function SortedBarChart({
             />
           );
         })}
-      </div>
+      </Box>
     );
   };
 
@@ -294,12 +285,12 @@ type LegendPayload = {
 };
 
 /**
- * Single legend row. Styling mirrors Mantine's own `ChartLegend`
- * (m_17da7e62): 7px vertical / xs horizontal padding, default radius,
- * 7px gap between swatch and label, theme-aware hover background.
- * Click toggles visibility (handled by parent). Hover handlers fire
- * only on fine-pointer devices — see `coarse` plumbing in the
- * parent.
+ * Single legend row, built from Mantine's own legend classes
+ * (`ChartLegend.classes`) so it looks like the legends on the other
+ * charts, hover included. Unlike Mantine's, it's a button: a click
+ * toggles the series' visibility (handled by parent), and it dims
+ * while the series is hidden. Hover handlers fire only on fine-pointer
+ * devices — see `coarse` plumbing in the parent.
  */
 function LegendItemRow({
   colorStr,
@@ -321,21 +312,14 @@ function LegendItemRow({
   return (
     <UnstyledButton
       aria-pressed={!hidden}
-      className="sorted-bar-legend-item"
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "calc(0.4375rem * var(--mantine-scale))",
-        padding: "7px var(--mantine-spacing-xs)",
-        borderRadius: "var(--mantine-radius-default)",
-        opacity: hidden ? 0.4 : 1,
-      }}
+      className={ChartLegend.classes.legendItem}
+      opacity={hidden ? 0.4 : 1}
       onClick={onClick}
       onMouseEnter={hoverEnabled ? onHoverStart : undefined}
       onMouseLeave={hoverEnabled ? onHoverEnd : undefined}
     >
       <ColorSwatch color={colorStr} size={12} withShadow={false} />
-      <Text>{label}</Text>
+      <p className={ChartLegend.classes.legendItemName}>{label}</p>
     </UnstyledButton>
   );
 }

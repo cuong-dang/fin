@@ -185,10 +185,7 @@ function ArchivedRow({ account }: { account: Account }) {
   return (
     <Group justify="space-between">
       <Text c="dimmed">
-        {account.name}{" "}
-        <Text c="dimmed" component="span">
-          {account.currency}
-        </Text>
+        {account.name} <Text component="span">{account.currency}</Text>
       </Text>
       <Group gap={0}>
         <ActionIcon

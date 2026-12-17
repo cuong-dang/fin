@@ -5,12 +5,8 @@ import {
   Loading,
 } from "@/components/load-state";
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
-import { getCashFlow, listAccountGroups } from "@/lib/endpoints";
-import {
-  isStringArrayOrNull,
-  oneOf,
-  usePersistedState,
-} from "@/lib/use-persisted-state";
+import { getCashFlow } from "@/lib/endpoints";
+import { oneOf, usePersistedState } from "@/lib/use-persisted-state";
 
 import type { Granularity } from "@fin/schemas";
 import { Card, Group, SegmentedControl, Stack } from "@mantine/core";
@@ -35,6 +31,7 @@ import { DivergingNetChart } from "./diverging-net-chart";
 import { DrillBreadcrumb } from "./drill-breadcrumb";
 import { DrillPicker } from "./drill-picker";
 import { SortedBarChart } from "./sorted-bar-chart";
+import { useAccountGroupFilter } from "./use-account-group-filter";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 
 const DIRECTION_OPTIONS: { value: Direction; label: string }[] = [
@@ -70,37 +67,13 @@ export function CashFlowChart({
     [direction, drill],
   );
 
-  const groupsQ = useQuery({
-    queryKey: ["account-groups"],
-    queryFn: listAccountGroups,
-  });
-  // Memoize so the `?? []` fallback doesn't mint a fresh array on
-  // every render (which would invalidate `allGroupIds` below).
-  const groups = useMemo(() => groupsQ.data ?? [], [groupsQ.data]);
-
-  // Multi-select of account groups. `null` = not initialized (use all
-  // groups, no filter sent to server); a string[] = explicit user
-  // selection (an empty array means "show none" — see the schema).
-  // Persisted; ids that no longer exist simply match nothing.
-  const [selectedGroupIds, setSelectedGroupIds] = usePersistedState<
-    string[] | null
-  >("fin:charts.cash-flow.groupIds", null, isStringArrayOrNull);
-  // Effective filter to send to the server:
-  //   - null (uninitialized) → omit param entirely.
-  //   - selection equals the full set → omit param so the query key is
-  //     stable + the server doesn't burn an IN(<all>) clause.
-  //   - empty array → send as-is; server returns nothing (matches the
-  //     multi-select "empty = show none" contract).
-  const allGroupIds = useMemo(() => groups.map((g) => g.id), [groups]);
-  const accountGroupIds = useMemo(() => {
-    if (selectedGroupIds === null) return undefined;
-    if (
-      selectedGroupIds.length === allGroupIds.length &&
-      selectedGroupIds.every((id) => allGroupIds.includes(id))
-    )
-      return undefined;
-    return selectedGroupIds;
-  }, [selectedGroupIds, allGroupIds]);
+  const {
+    groups,
+    selectedGroupIds,
+    setSelectedGroupIds,
+    accountGroupIds,
+    filterIsEmpty,
+  } = useAccountGroupFilter("fin:charts.cash-flow.groupIds");
 
   const query = useMemo(
     () =>
@@ -113,14 +86,6 @@ export function CashFlowChart({
       }),
     [state, granularity, start, end, currency, accountGroupIds],
   );
-
-  // User explicitly emptied the multi-select → show nothing. We skip
-  // the fetch entirely because an empty `accountGroupIds` array would
-  // serialize to no query param at all (the for-loop in `getCashFlow`
-  // iterates zero times), which the server reads as "no filter" — the
-  // opposite of what the user meant.
-  const filterIsEmpty =
-    selectedGroupIds !== null && selectedGroupIds.length === 0;
 
   const q = useQuery({
     queryKey: ["cash-flow", query],

@@ -1,5 +1,9 @@
 import { AccountSelect } from "@/components/account-select";
-import { MultiLineEditor, SingleLineEditor } from "@/components/line-editor";
+import {
+  emptyLine,
+  MultiLineEditor,
+  SingleLineEditor,
+} from "@/components/line-editor";
 import { EmptyState } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { localDateKey } from "@/lib/dates";
@@ -70,15 +74,6 @@ export type InitialTxValues = {
   lines: TransactionLineBody[];
   billId: string;
 };
-
-const emptyLine = (): TransactionLineBody => ({
-  amount: "",
-  categoryId: "",
-  newCategoryName: "",
-  subcategoryId: "",
-  newSubcategoryName: "",
-  tagNames: [],
-});
 
 export function TransactionForm({
   accounts,
@@ -623,11 +618,9 @@ function PaymentLoanPicker({
   );
 }
 
-// Single picker covering all bill types. Mantine `Select` (vs the
-// `NativeSelect` used elsewhere in this form) is required because we
-// want grouped options. Bills are grouped by `type` so the user can
-// scroll-with-context. Search is deliberately off — see AccountSelect
-// comment for the rationale.
+// Single picker covering all bill types. Bills are grouped by `type`
+// so the user can scroll-with-context. Search is deliberately off —
+// see AccountSelect comment for the rationale.
 function PaymentBillPicker({
   billOptions,
   billId,

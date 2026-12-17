@@ -224,9 +224,7 @@ export function TransactionsList({
       {/* Bottom sentinel: entering the viewport triggers the next page. */}
       {hasNextPage && (
         <Box ref={sentinelRef} py="sm" ta="center">
-          <Text c="dimmed" size="sm">
-            {isFetchingNextPage ? "Loading more…" : ""}
-          </Text>
+          <Text c="dimmed">{isFetchingNextPage ? "Loading more…" : ""}</Text>
         </Box>
       )}
     </>
@@ -260,30 +258,28 @@ function PendingRow({
     onError: (e) => alert((e as Error).message),
   });
   return (
-    <>
-      <Group>
-        <ActionIcon
-          aria-label="Mark as settled"
-          loading={mark.isPending}
-          onClick={() => mark.mutate(localDateKey(new Date()))}
-        >
-          <Check size={14} />
-        </ActionIcon>
-        <Anchor
-          c="inherit"
-          component={Link}
-          flex={1}
-          to={`/transactions/${tx.id}/edit`}
-          underline="never"
-        >
-          <RowBody
-            filterAccountId={filterAccountId}
-            showRunningBalance={false}
-            tx={tx}
-          />
-        </Anchor>
-      </Group>
-    </>
+    <Group>
+      <ActionIcon
+        aria-label="Mark as settled"
+        loading={mark.isPending}
+        onClick={() => mark.mutate(localDateKey(new Date()))}
+      >
+        <Check size={14} />
+      </ActionIcon>
+      <Anchor
+        c="inherit"
+        component={Link}
+        flex={1}
+        to={`/transactions/${tx.id}/edit`}
+        underline="never"
+      >
+        <RowBody
+          filterAccountId={filterAccountId}
+          showRunningBalance={false}
+          tx={tx}
+        />
+      </Anchor>
+    </Group>
   );
 }
 

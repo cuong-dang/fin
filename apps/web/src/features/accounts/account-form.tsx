@@ -135,7 +135,6 @@ export function AccountForm({
     ...(newGroupName ? [{ value: "", label: `${newGroupName} (new)` }] : []),
   ];
   const pickGroup = (v: string | null) => {
-    if (v === "") return;
     const match = groups.find((g) => g.id === v);
     setAccountGroupId(match?.id ?? "");
     setNewGroupName("");

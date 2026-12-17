@@ -61,7 +61,7 @@ export function App() {
           element={<TransactionRefundRoute />}
           path="/transactions/:id/refund"
         />
-        <Route element={<BillEditRoute />} path="/bills/:id/edit" /> */
+        <Route element={<BillEditRoute />} path="/bills/:id/edit" />
       </Route>
       <Route element={<NotFoundRoute />} path="*" />
     </Routes>

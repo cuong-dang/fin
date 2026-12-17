@@ -1,6 +1,11 @@
 import { AccountSelect } from "@/components/account-select";
-import { MultiLineEditor, SingleLineEditor } from "@/components/line-editor";
+import {
+  emptyLine,
+  MultiLineEditor,
+  SingleLineEditor,
+} from "@/components/line-editor";
 import { COMMON_CURRENCIES } from "@/lib/currencies";
+import { RECURRING_FREQUENCY_OPTIONS } from "@/lib/recurring-frequency";
 
 import type {
   Account,
@@ -22,14 +27,6 @@ import {
   TextInput,
 } from "@mantine/core";
 import { useState } from "react";
-
-const FREQUENCY_OPTIONS: { value: RecurringFrequency; label: string }[] = [
-  { value: "weekly", label: "Weekly" },
-  { value: "biweekly", label: "Biweekly" },
-  { value: "monthly", label: "Monthly" },
-  { value: "quarterly", label: "Quarterly" },
-  { value: "yearly", label: "Yearly" },
-];
 
 const TYPE_OPTIONS: { value: BillType; label: string }[] = [
   { value: "utility", label: "Utility" },
@@ -54,15 +51,6 @@ export type InitialBillValues = {
   defaultPayFromAccountId: string;
   lines: TransactionLineBody[];
 };
-
-const emptyLine = (): TransactionLineBody => ({
-  amount: "",
-  categoryId: "",
-  newCategoryName: "",
-  subcategoryId: "",
-  newSubcategoryName: "",
-  tagNames: [],
-});
 
 export function BillForm({
   accounts,
@@ -165,7 +153,7 @@ export function BillForm({
           onChange={(v) => v && setCurrency(v)}
         />
         <Select
-          data={FREQUENCY_OPTIONS}
+          data={RECURRING_FREQUENCY_OPTIONS}
           label="Frequency"
           required
           value={frequency}

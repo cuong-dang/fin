@@ -183,7 +183,7 @@ export function CategoryTagPeriodChart({
               info="Where your money went (or came from) this period so far — the current day, week, month, or year per the granularity toggle. One total per category, largest first, including big-ticket items financed by loans, counted on the day you bought them. Filter by a tag to narrow further. Useful for: what has this month actually cost, and what dominated it?"
               title="By category & tag (period)"
             />
-            <Text c="dimmed" size="sm">
+            <Text c="dimmed">
               {start === end
                 ? formatRangeDate(start)
                 : `${formatRangeDate(start)} – ${formatRangeDate(end)}`}
@@ -242,7 +242,6 @@ export function CategoryTagPeriodChart({
                   left: 0,
                 },
               }}
-              barProps={{ radius: [0, 4, 4, 0] }}
               data={rows}
               dataKey="label"
               // The value axis is X in vertical orientation — "y" draws

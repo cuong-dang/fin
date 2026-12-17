@@ -20,7 +20,6 @@ export function DrillPicker({
   return (
     <Select
       aria-label="Drill into"
-      clearable={false}
       data={options.map((o) => ({ value: o.id, label: o.label }))}
       placeholder="Drill into…"
       value={null}

@@ -160,26 +160,12 @@ function UserMenu() {
   const meQ = useQuery({ queryKey: ["me"], queryFn: me });
   const name = meQ.data?.user.name ?? "";
   const email = meQ.data?.user.email ?? "";
-  const initials =
-    name
-      .split(/\s+/)
-      .map((p) => p[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase() || "?";
 
   return (
     <Menu position="bottom-end" shadow="md">
       <Menu.Target>
-        <ActionIcon
-          aria-label="Account menu"
-          radius="lg"
-          size="md"
-          variant="light"
-        >
-          <Avatar color="initials" name={initials} size="sm">
-            {initials}
-          </Avatar>
+        <ActionIcon aria-label="Account menu" radius="lg" variant="light">
+          <Avatar color="initials" name={name} size="sm" />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
