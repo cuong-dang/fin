@@ -1,13 +1,10 @@
 import {
-  ChartLegend,
   ChartTooltip,
   CompositeChart,
   type CompositeChartSeries,
 } from "@mantine/charts";
-import { Box, ColorSwatch, UnstyledButton } from "@mantine/core";
-import { useMediaQuery } from "@mantine/hooks";
 import type { ComponentProps } from "react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { TooltipContentProps } from "recharts";
 
 import { PALETTE } from "./palette";
@@ -72,19 +69,6 @@ export function SortedBarChart({
     resetKey,
   } = useTouchAwareTooltip();
 
-  // Series the user has clicked off in the legend. Stored as series
-  // `name` keys. Clicking the same legend entry again toggles back.
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-
-  // Currently hovered legend item — drives the chart-side highlight
-  // (other series dim via `fillOpacity`). On touch devices we skip
-  // hover wiring entirely: a tap fires mouseenter → click →
-  // mouseleave back-to-back, which would flash the highlight, and on
-  // some browsers `:hover`-equivalent state sticks after a tap and
-  // leaves series dimmed indefinitely.
-  const coarse = useMediaQuery("(pointer: coarse)") ?? false;
-  const [highlighted, setHighlighted] = useState<string | null>(null);
-
   // Sort + color
   const sortedSeries = useMemo(() => {
     const totals = new Map<string, number>();
@@ -109,20 +93,18 @@ export function SortedBarChart({
   }, [series, data]);
 
   // Inject a `_total` field per bucket when point labels are on; the
-  // line series reads it. Hidden series are excluded so the label
-  // matches the visible stack height.
+  // line series reads it.
   const augmentedData = useMemo(() => {
     if (!withPointLabels) return data;
     return (data as Record<string, unknown>[]).map((row) => {
       let total = 0;
       for (const s of series) {
-        if (hidden.has(s.name)) continue;
         const v = row[s.name];
         if (typeof v === "number") total += v;
       }
       return { ...row, [TOTAL_KEY]: total };
     });
-  }, [data, series, withPointLabels, hidden]);
+  }, [data, series, withPointLabels]);
 
   const compositeSeries: CompositeChartSeries[] = useMemo(
     () =>
@@ -192,77 +174,13 @@ export function SortedBarChart({
     />
   );
 
-  // Custom legend: Mantine's ChartLegend (the default `content`)
-  // only wires hover effects on items, no click handler. We render
-  // our own so clicking toggles series visibility and hidden series
-  // dim in place. The invisible "Total" line series (color === "none")
-  // is filtered out, matching Mantine's behavior.
-  const toggleHidden = (key: string) => {
-    if (!key || key === TOTAL_KEY) return;
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-  const renderLegend = ({
-    payload,
-  }: {
-    payload?: readonly LegendPayload[];
-  }) => {
-    if (!payload) return null;
-    const items = [...payload].filter((p) => p.color !== "none");
-    // Mantine's own legend classes, as in LegendItemRow. The legend
-    // sits above the plot, so it takes the top position's padding.
-    return (
-      <Box className={ChartLegend.classes.legend} mod={{ position: "top" }}>
-        {items.map((item) => {
-          const key =
-            typeof item.dataKey === "string" || typeof item.dataKey === "number"
-              ? String(item.dataKey)
-              : "";
-          const label =
-            sortedSeries.find((s) => s.name === key)?.label ??
-            item.value ??
-            key;
-          return (
-            <LegendItemRow
-              key={key}
-              colorStr={typeof item.color === "string" ? item.color : ""}
-              hidden={hidden.has(key)}
-              hoverEnabled={!coarse}
-              label={label}
-              onClick={() => toggleHidden(key)}
-              onHoverEnd={() => setHighlighted(null)}
-              onHoverStart={() => setHighlighted(key)}
-            />
-          );
-        })}
-      </Box>
-    );
-  };
-
   return (
     <div ref={wrapperRef}>
       <CompositeChart
         key={resetKey}
-        // `barProps` per-series: `hide` removes the bar from the stack
-        // but keeps its legend entry so the user can click it back.
-        // When a legend item is hovered, the other series dim via
-        // `fillOpacity` — mirrors Mantine's default highlight effect.
-        barProps={(s) => ({
-          stackId: "stack",
-          hide: hidden.has(s.name),
-          ...(highlighted !== null &&
-            highlighted !== s.name && { fillOpacity: 0.4 }),
-        })}
+        barProps={{ stackId: "stack" }}
         data={augmentedData}
-        legendProps={{
-          itemSorter: legendItemSorter,
-          content: renderLegend,
-          ...legendProps,
-        }}
+        legendProps={{ itemSorter: legendItemSorter, ...legendProps }}
         series={compositeSeries}
         tooltipProps={{
           content: renderTooltip,
@@ -275,51 +193,5 @@ export function SortedBarChart({
         {...rest}
       />
     </div>
-  );
-}
-
-type LegendPayload = {
-  dataKey?: string | number | ((obj: unknown) => unknown) | undefined;
-  color?: string | undefined;
-  value?: string | undefined;
-};
-
-/**
- * Single legend row, built from Mantine's own legend classes
- * (`ChartLegend.classes`) so it looks like the legends on the other
- * charts, hover included. Unlike Mantine's, it's a button: a click
- * toggles the series' visibility (handled by parent), and it dims
- * while the series is hidden. Hover handlers fire only on fine-pointer
- * devices — see `coarse` plumbing in the parent.
- */
-function LegendItemRow({
-  colorStr,
-  label,
-  hidden,
-  hoverEnabled,
-  onClick,
-  onHoverStart,
-  onHoverEnd,
-}: {
-  colorStr: string;
-  label: string;
-  hidden: boolean;
-  hoverEnabled: boolean;
-  onClick: () => void;
-  onHoverStart: () => void;
-  onHoverEnd: () => void;
-}) {
-  return (
-    <UnstyledButton
-      aria-pressed={!hidden}
-      className={ChartLegend.classes.legendItem}
-      opacity={hidden ? 0.4 : 1}
-      onClick={onClick}
-      onMouseEnter={hoverEnabled ? onHoverStart : undefined}
-      onMouseLeave={hoverEnabled ? onHoverEnd : undefined}
-    >
-      <ColorSwatch color={colorStr} size={12} withShadow={false} />
-      <p className={ChartLegend.classes.legendItemName}>{label}</p>
-    </UnstyledButton>
   );
 }
