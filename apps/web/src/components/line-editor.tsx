@@ -6,14 +6,13 @@ import { SectionHeader } from "@/components/section-header";
 import type { CategoryWithSubs, TransactionLineBody } from "@fin/schemas";
 import {
   ActionIcon,
-  Badge,
   Button,
   Card,
+  Chip,
   Group,
   Input,
   Stack,
   Text,
-  UnstyledButton,
 } from "@mantine/core";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -314,14 +313,10 @@ function CategorySelector({
 }
 
 /**
- * Tag field — tap-only chip picker. Selected tags render as filled,
- * removable badges; unselected tags from the workspace render below
- * as outlined pills (tap to add). A "+" button opens a small modal
- * to create a brand-new tag. No text input — no surprise keyboard
- * pop on mobile.
- *
- * The same UX runs on desktop for consistency; the "+" button is
- * still tappable with a mouse.
+ * Tag field: a Mantine chip for each of the workspace's tags, tapped
+ * to toggle. The "+" opens a small modal to create a tag, as in
+ * PickOrCreate. There's no text input, so no keyboard pops up on a
+ * phone.
  */
 function TagsField({
   label,
@@ -335,73 +330,32 @@ function TagsField({
   onChange: (v: string[]) => void;
 }) {
   const [creating, setCreating] = useState(false);
-  const available = allTags.filter((t) => !value.includes(t));
-
-  const add = (t: string) => {
-    if (!value.includes(t)) onChange([...value, t]);
-  };
-  const remove = (t: string) => onChange(value.filter((x) => x !== t));
+  // Tags created in this form aren't in allTags until it's saved.
+  const options = [...allTags, ...value.filter((t) => !allTags.includes(t))];
 
   return (
     <Input.Wrapper label={label}>
-      <Stack>
-        {value.length > 0 && (
-          <Group>
-            {value.map((t) => (
-              <Badge
-                key={t}
-                color="dark"
-                rightSection={
-                  <ActionIcon
-                    aria-label={`Remove tag ${t}`}
-                    color="white"
-                    size={12}
-                    variant="transparent"
-                    onClick={() => remove(t)}
-                  >
-                    <X />
-                  </ActionIcon>
-                }
-                tt="none"
-              >
-                {t}
-              </Badge>
-            ))}
-          </Group>
-        )}
-        <Group>
-          <UnstyledButton
-            aria-label={`Create new tag`}
-            onClick={() => setCreating(true)}
-          >
-            <Badge style={{ cursor: "pointer" }} tt="none" variant="outline">
-              New
-            </Badge>
-          </UnstyledButton>
-          {available.map((t) => (
-            <UnstyledButton
-              key={t}
-              aria-label={`Add tag ${t}`}
-              onClick={() => add(t)}
-            >
-              <Badge
-                color="gray"
-                style={{ cursor: "pointer" }}
-                tt="none"
-                variant="outline"
-              >
-                {t}
-              </Badge>
-            </UnstyledButton>
+      <Group>
+        <Chip.Group multiple value={value} onChange={onChange}>
+          {options.map((t) => (
+            <Chip key={t} value={t}>
+              {t}
+            </Chip>
           ))}
-        </Group>
-      </Stack>
+        </Chip.Group>
+        <ActionIcon
+          aria-label="Create new tag"
+          onClick={() => setCreating(true)}
+        >
+          <Plus size={14} />
+        </ActionIcon>
+      </Group>
       {creating && (
         <CreateNameModal
           title="New tag"
           onCancel={() => setCreating(false)}
           onSubmit={(name) => {
-            add(name);
+            if (!value.includes(name)) onChange([...value, name]);
             setCreating(false);
           }}
         />
