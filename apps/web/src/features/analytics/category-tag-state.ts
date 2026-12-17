@@ -1,6 +1,7 @@
 import { getCategoryTag, listTags } from "@/lib/endpoints";
 import {
   isStringArrayOrNull,
+  isStringArrayRecord,
   oneOf,
   usePersistedState,
 } from "@/lib/use-persisted-state";
@@ -38,14 +39,32 @@ export type DrillSeg =
   | { kind: "category"; id: string; label: string }
   | { kind: "subcategory"; id: string; label: string };
 
+// A level with nothing hidden. One shared empty list, so the hidden
+// list keeps its identity across renders.
+const NOTHING_HIDDEN: readonly string[] = [];
+
+/**
+ * The key a chart item goes by: the field its values sit under in each
+ * bucket, its series name and its category-filter value. ChartItem
+ * allows a null `id`, but the server always sends one; it keys the
+ * "Other" row as "__none__".
+ */
+export function itemKey(item: ChartItem): string {
+  if (item.id === null) {
+    throw new Error(`Invariant: category-tag item "${item.name}" has no id`);
+  }
+  return item.id;
+}
+
 /**
  * Toolbar + drill state shared by the two "By category & tag" charts
  * (period and trend). Each chart mounts its own copy under its own
  * localStorage prefix, so the charts filter independently while the
  * filter semantics stay identical by construction.
  *
- * Direction and tag selection persist across reloads; the drill path
- * is transient navigation (see CashFlowChart for the same split).
+ * Direction, tag selection and the category filter persist across
+ * reloads; the drill path is transient navigation (see CashFlowChart
+ * for the same split).
  */
 export function useCategoryTagState(persistPrefix: string) {
   const [direction, setDirection] = usePersistedState<CategoryChartDirection>(
@@ -54,6 +73,28 @@ export function useCategoryTagState(persistPrefix: string) {
     oneOf(["expense", "income"]),
   );
   const [drill, setDrill] = useState<DrillSeg[]>([]);
+
+  // The category filter, remembered per level: the keys (`itemKey`) of
+  // the items hidden at each one. A level is the direction plus the
+  // drill path, so each direction's top level and each drilled
+  // category keep their own list, and categories hidden at the top
+  // stay hidden after drilling in and back out. It keeps what's hidden
+  // rather than what's shown because its list follows the data: a
+  // category that turns up later, say next month, starts out shown.
+  const [hiddenByLevel, setHiddenByLevel] = usePersistedState<
+    Record<string, string[]>
+  >(`${persistPrefix}.hiddenByLevel`, {}, isStringArrayRecord);
+  const level = [direction, ...drill.map((s) => s.id)].join("/");
+  const hiddenItemIds = hiddenByLevel[level] ?? NOTHING_HIDDEN;
+  const setHiddenItemIds = (ids: string[]) =>
+    setHiddenByLevel((prev) => {
+      const { [level]: _, ...rest } = prev;
+      return ids.length > 0 ? { ...rest, [level]: ids } : rest;
+    });
+
+  const drillInto = (seg: DrillSeg) => setDrill((curr) => [...curr, seg]);
+  /** depth=0 resets drill; depth=N keeps the first N segments. */
+  const popTo = (depth: number) => setDrill((curr) => curr.slice(0, depth));
 
   // Tag list scoped by direction — only tags that have been used on
   // lines of the current kind show up. Switching direction triggers
@@ -94,7 +135,7 @@ export function useCategoryTagState(persistPrefix: string) {
   // Direction change resets the drill (different categories per kind)
   // and the tag filter (a previously-selected tag may not appear in
   // the new direction's tag list — the picker would then render an
-  // empty selection).
+  // empty selection). The category filter is kept per direction.
   const onDirectionChange = (next: CategoryChartDirection) => {
     setDirection(next);
     setDrill([]);
@@ -105,7 +146,10 @@ export function useCategoryTagState(persistPrefix: string) {
   return {
     direction,
     drill,
-    setDrill,
+    drillInto,
+    popTo,
+    hiddenItemIds,
+    setHiddenItemIds,
     tags,
     selectedTagIds,
     setSelectedTagIds,
