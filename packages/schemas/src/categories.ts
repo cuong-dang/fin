@@ -46,6 +46,13 @@ export const updateSubcategoryBody = z
   .strict();
 export type UpdateSubcategoryBody = z.infer<typeof updateSubcategoryBody>;
 
+export const listCategoriesQuery = z.object({
+  // Also list soft-deleted categories and subcategories. Their lines
+  // still count in the charts, which resolve a saved drill against
+  // this fuller list; pickers and Settings leave it off.
+  includeDeleted: z.stringbool().optional(),
+});
+
 export type CategoryWithSubs = {
   id: string;
   kind: CategoryKind;

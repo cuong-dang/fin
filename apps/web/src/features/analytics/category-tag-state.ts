@@ -1,5 +1,10 @@
-import { getCategoryTag, listTags } from "@/lib/endpoints";
 import {
+  getCategoryTag,
+  listCategoriesWithDeleted,
+  listTags,
+} from "@/lib/endpoints";
+import {
+  isStringArray,
   isStringArrayOrNull,
   isStringArrayRecord,
   oneOf,
@@ -12,7 +17,9 @@ import type {
   Granularity,
 } from "@fin/schemas";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+
+import { type DrillSeg, resolveDrill } from "./category-tag-drill";
 
 export const DIRECTION_OPTIONS: {
   value: CategoryChartDirection;
@@ -33,11 +40,10 @@ export const UNTAGGED = "__none__";
 // different concept: an item id, not a tag-filter value.
 const OTHER_ITEM_ID = "__none__";
 
-// Two drill levels, mirroring cash-flow's category branch: a
-// category, then optionally one subcategory beneath it.
-export type DrillSeg =
-  | { kind: "category"; id: string; label: string }
-  | { kind: "subcategory"; id: string; label: string };
+/** A saved drill: a category id, then optionally one subcategory id. */
+function isDrillPath(v: unknown): v is string[] {
+  return isStringArray(v) && v.length <= 2;
+}
 
 // A level with nothing hidden. One shared empty list, so the hidden
 // list keeps its identity across renders.
@@ -62,9 +68,8 @@ export function itemKey(item: ChartItem): string {
  * localStorage prefix, so the charts filter independently while the
  * filter semantics stay identical by construction.
  *
- * Direction, tag selection and the category filter persist across
- * reloads; the drill path is transient navigation (see CashFlowChart
- * for the same split).
+ * Direction, tag selection, the drill and the category filter all
+ * persist across reloads.
  */
 export function useCategoryTagState(persistPrefix: string) {
   const [direction, setDirection] = usePersistedState<CategoryChartDirection>(
@@ -72,7 +77,28 @@ export function useCategoryTagState(persistPrefix: string) {
     "expense",
     oneOf(["expense", "income"]),
   );
-  const [drill, setDrill] = useState<DrillSeg[]>([]);
+
+  // The drill is saved as ids only. `resolveDrill` turns them into the
+  // drill using all of the workspace's categories, deleted ones too
+  // (their lines still count here), so names are current. A level
+  // drops off only when its id isn't one of the workspace's, as with a
+  // drill saved under another account in the same browser. Until the
+  // list loads, a saved drill is pending and the chart waits, rather
+  // than loading the top level first.
+  const [drillPath, setDrillPath] = usePersistedState<string[]>(
+    `${persistPrefix}.drill`,
+    [],
+    isDrillPath,
+  );
+  const categoriesQ = useQuery({
+    queryKey: ["categories", { includeDeleted: true }],
+    queryFn: listCategoriesWithDeleted,
+  });
+  const drillPending = drillPath.length > 0 && categoriesQ.isPending;
+  const drill = useMemo(
+    () => resolveDrill(drillPath, categoriesQ.data ?? [], direction),
+    [drillPath, categoriesQ.data, direction],
+  );
 
   // The category filter, remembered per level: the keys (`itemKey`) of
   // the items hidden at each one. A level is the direction plus the
@@ -92,9 +118,11 @@ export function useCategoryTagState(persistPrefix: string) {
       return ids.length > 0 ? { ...rest, [level]: ids } : rest;
     });
 
-  const drillInto = (seg: DrillSeg) => setDrill((curr) => [...curr, seg]);
+  const drillInto = (seg: DrillSeg) =>
+    setDrillPath([...drill.map((s) => s.id), seg.id]);
   /** depth=0 resets drill; depth=N keeps the first N segments. */
-  const popTo = (depth: number) => setDrill((curr) => curr.slice(0, depth));
+  const popTo = (depth: number) =>
+    setDrillPath(drill.slice(0, depth).map((s) => s.id));
 
   // Tag list scoped by direction — only tags that have been used on
   // lines of the current kind show up. Switching direction triggers
@@ -138,7 +166,7 @@ export function useCategoryTagState(persistPrefix: string) {
   // empty selection). The category filter is kept per direction.
   const onDirectionChange = (next: CategoryChartDirection) => {
     setDirection(next);
-    setDrill([]);
+    setDrillPath([]);
     // Reset to "all" since the new direction's tag list is different.
     setSelectedTagIds(null);
   };
@@ -146,6 +174,7 @@ export function useCategoryTagState(persistPrefix: string) {
   return {
     direction,
     drill,
+    drillPending,
     drillInto,
     popTo,
     hiddenItemIds,
@@ -178,8 +207,14 @@ export function useCategoryTagQuery(
     currency: string;
   },
 ) {
-  const { direction, categorySeg, subcategorySeg, tagIdsArg, filterIsEmpty } =
-    state;
+  const {
+    direction,
+    drillPending,
+    categorySeg,
+    subcategorySeg,
+    tagIdsArg,
+    filterIsEmpty,
+  } = state;
   return useQuery({
     queryKey: [
       "category-tag",
@@ -199,7 +234,7 @@ export function useCategoryTagQuery(
         ...(subcategorySeg && { subcategoryId: subcategorySeg.id }),
         ...(tagIdsArg && { tagIds: tagIdsArg }),
       }),
-    enabled: !!base.currency && !filterIsEmpty,
+    enabled: !!base.currency && !filterIsEmpty && !drillPending,
   });
 }
 

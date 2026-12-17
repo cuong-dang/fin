@@ -73,7 +73,7 @@ export function CategoryTagChart({
             />
           }
         />
-        {q.isLoading ? (
+        {q.isLoading || state.drillPending ? (
           <Loading />
         ) : error ? (
           <LoadError error={error} />

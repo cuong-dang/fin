@@ -3,6 +3,7 @@ import {
   createCategoryBody,
   createSubcategoryBody,
   idParam,
+  listCategoriesQuery,
   updateCategoryBody,
   updateSubcategoryBody,
 } from "@fin/schemas";
@@ -18,6 +19,7 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
 
   app.get("/", async (req): Promise<CategoryWithSubs[]> => {
+    const { includeDeleted } = listCategoriesQuery.parse(req.query);
     const catRows = await db
       .select({
         id: schema.categories.id,
@@ -25,7 +27,11 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
         name: schema.categories.name,
       })
       .from(schema.categories)
-      .where(ownedActive(schema.categories, req.auth.workspaceId))
+      .where(
+        includeDeleted
+          ? eq(schema.categories.workspaceId, req.auth.workspaceId)
+          : ownedActive(schema.categories, req.auth.workspaceId),
+      )
       .orderBy(schema.categories.name);
 
     const catIds = catRows.map((c) => c.id);
@@ -41,7 +47,9 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
             .where(
               and(
                 inArray(schema.subcategories.categoryId, catIds),
-                isNull(schema.subcategories.deletedAt),
+                includeDeleted
+                  ? undefined
+                  : isNull(schema.subcategories.deletedAt),
               ),
             )
             .orderBy(schema.subcategories.name)

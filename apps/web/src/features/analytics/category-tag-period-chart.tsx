@@ -188,7 +188,7 @@ export function CategoryTagPeriodChart({
             </Stack>
           }
         />
-        {q.isLoading ? (
+        {q.isLoading || state.drillPending ? (
           <Loading />
         ) : error ? (
           <LoadError error={error} />
