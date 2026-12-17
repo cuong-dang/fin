@@ -280,9 +280,7 @@ function BudgetRow({
         </Text>
       </Group>
       <Box pos="relative">
-        <Progress.Root size="md">
-          <Progress.Section color={color} value={Math.min(pct, 100)} />
-        </Progress.Root>
+        <Progress color={color} value={Math.min(pct, 100)} />
         {/* Today-pace tick: a 2px vertical line at pctElapsed%. */}
         <Box
           aria-hidden
