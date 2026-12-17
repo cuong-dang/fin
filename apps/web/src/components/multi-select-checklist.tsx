@@ -3,12 +3,19 @@ import {
   Checkbox,
   Combobox,
   Group,
+  Input,
   InputBase,
+  ScrollArea,
   Text,
   useCombobox,
 } from "@mantine/core";
 
 type Option = { value: string; label: string };
+
+// Mantine's Select dropdowns stop at this height and scroll (their
+// `maxDropdownHeight` default). Same cap here, so a long list can't
+// run off the screen.
+const MAX_DROPDOWN_HEIGHT = 220;
 
 /**
  * Multi-select dropdown that shows a one-line summary instead of
@@ -85,7 +92,7 @@ export function MultiSelectChecklist({
           onClick={() => combobox.toggleDropdown()}
         >
           {isAllSelected || effectiveSelected.length === 0 ? (
-            <Text c="dimmed">{displayed}</Text>
+            <Input.Placeholder>{displayed}</Input.Placeholder>
           ) : (
             <Text>{displayed}</Text>
           )}
@@ -93,22 +100,19 @@ export function MultiSelectChecklist({
       </Combobox.Target>
       <Combobox.Dropdown>
         <Combobox.Options>
-          {options.map((o) => {
-            const checked = effectiveSelected.includes(o.value);
-            return (
-              <Combobox.Option key={o.value} active={checked} value={o.value}>
-                <Group wrap="nowrap">
-                  <Checkbox
-                    aria-hidden
-                    checked={checked}
-                    readOnly
-                    tabIndex={-1}
-                  />
-                  <Text>{o.label}</Text>
-                </Group>
-              </Combobox.Option>
-            );
-          })}
+          <ScrollArea.Autosize mah={MAX_DROPDOWN_HEIGHT} type="scroll">
+            {options.map((o) => {
+              const checked = effectiveSelected.includes(o.value);
+              return (
+                <Combobox.Option key={o.value} active={checked} value={o.value}>
+                  <Group wrap="nowrap">
+                    <Checkbox.Indicator checked={checked} />
+                    <Text>{o.label}</Text>
+                  </Group>
+                </Combobox.Option>
+              );
+            })}
+          </ScrollArea.Autosize>
         </Combobox.Options>
         {/* Bulk actions. Outside `<Combobox.Options>` so they aren't
             keyboard-navigable as options — they're not selections,
