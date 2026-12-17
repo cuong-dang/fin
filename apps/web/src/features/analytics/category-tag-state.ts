@@ -5,7 +5,6 @@ import {
 } from "@/lib/endpoints";
 import {
   isStringArray,
-  isStringArrayOrNull,
   isStringArrayRecord,
   oneOf,
   usePersistedState,
@@ -20,6 +19,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { type DrillSeg, resolveDrill } from "./category-tag-drill";
+import { useListFilter } from "./use-list-filter";
 
 export const DIRECTION_OPTIONS: {
   value: CategoryChartDirection;
@@ -133,32 +133,20 @@ export function useCategoryTagState(persistPrefix: string) {
   });
   const tags = useMemo(() => tagsQ.data ?? [], [tagsQ.data]);
 
-  // Multi-select for the tag filter. `null` = uninitialized (use all
-  // tags including untagged, no filter sent to server); a string[] =
-  // explicit user selection (`UNTAGGED` as a member is valid and
-  // matches lines with no tags). Empty array = "show none".
-  // Persisted; deleted tag ids simply match nothing.
-  const [selectedTagIds, setSelectedTagIds] = usePersistedState<
-    string[] | null
-  >(`${persistPrefix}.tagIds`, null, isStringArrayOrNull);
-  const allTagIds = useMemo(() => [UNTAGGED, ...tags.map((t) => t.id)], [tags]);
-  const tagIdsArg = useMemo(() => {
-    if (selectedTagIds === null) return undefined;
-    if (
-      selectedTagIds.length === allTagIds.length &&
-      selectedTagIds.every((id) => allTagIds.includes(id))
-    )
-      return undefined;
-    return selectedTagIds;
-  }, [selectedTagIds, allTagIds]);
+  // The tag filter (see `useListFilter`). `UNTAGGED` counts as a tag
+  // in it, matching lines with no tags.
+  const tagIds = useMemo(
+    () => tagsQ.data && [UNTAGGED, ...tagsQ.data.map((t) => t.id)],
+    [tagsQ.data],
+  );
+  const tagFilter = useListFilter(
+    `${persistPrefix}.tagIds`,
+    tagIds,
+    tagsQ.isPending,
+  );
 
   const categorySeg = drill.find((s) => s.kind === "category");
   const subcategorySeg = drill.find((s) => s.kind === "subcategory");
-
-  // User explicitly emptied the multi-select → show nothing. Same
-  // reasoning as `CashFlowChart`: empty array serializes to no query
-  // param, which the server would misread as "no filter".
-  const filterIsEmpty = selectedTagIds !== null && selectedTagIds.length === 0;
 
   // Direction change resets the drill (different categories per kind)
   // and the tag filter (a previously-selected tag may not appear in
@@ -168,24 +156,26 @@ export function useCategoryTagState(persistPrefix: string) {
     setDirection(next);
     setDrillPath([]);
     // Reset to "all" since the new direction's tag list is different.
-    setSelectedTagIds(null);
+    tagFilter.setSelected(null);
   };
 
   return {
     direction,
     drill,
-    drillPending,
+    // A saved drill or tag filter is waiting for its list, so the
+    // chart holds its fetch and shows Loading.
+    pending: drillPending || tagFilter.pending,
     drillInto,
     popTo,
     hiddenItemIds,
     setHiddenItemIds,
     tags,
-    selectedTagIds,
-    setSelectedTagIds,
-    tagIdsArg,
+    selectedTagIds: tagFilter.selected,
+    setSelectedTagIds: tagFilter.setSelected,
+    tagIdsArg: tagFilter.arg,
     categorySeg,
     subcategorySeg,
-    filterIsEmpty,
+    filterIsEmpty: tagFilter.isEmpty,
     onDirectionChange,
   };
 }
@@ -209,7 +199,7 @@ export function useCategoryTagQuery(
 ) {
   const {
     direction,
-    drillPending,
+    pending,
     categorySeg,
     subcategorySeg,
     tagIdsArg,
@@ -234,7 +224,7 @@ export function useCategoryTagQuery(
         ...(subcategorySeg && { subcategoryId: subcategorySeg.id }),
         ...(tagIdsArg && { tagIds: tagIdsArg }),
       }),
-    enabled: !!base.currency && !filterIsEmpty && !drillPending,
+    enabled: !!base.currency && !filterIsEmpty && !pending,
   });
 }
 
