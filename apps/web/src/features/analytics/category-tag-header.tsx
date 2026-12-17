@@ -55,8 +55,8 @@ export function CategoryTagHeader({
               ones hidden earlier that have nothing in this window
               stay hidden. */}
           <MultiSelectChecklist
-            allLabel={drilled ? "All subcategories" : "All categories"}
             ariaLabel={drilled ? "Subcategories" : "Categories"}
+            noun={drilled ? "subcategories" : "categories"}
             options={items.map((item) => ({
               value: itemKey(item),
               label: item.name,
@@ -70,8 +70,8 @@ export function CategoryTagHeader({
             }
           />
           <MultiSelectChecklist
-            allLabel="All tags"
             ariaLabel="Tags"
+            noun="tags"
             options={[
               { value: UNTAGGED, label: "Untagged" },
               ...state.tags.map((t) => ({ value: t.id, label: t.name })),

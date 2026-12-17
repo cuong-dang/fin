@@ -176,8 +176,8 @@ export function CashFlowComparisonChart({
             />
             {groups.length > 0 && (
               <MultiSelectChecklist
-                allLabel="All groups"
                 ariaLabel="Account groups"
+                noun="groups"
                 options={groups.map((g) => ({ value: g.id, label: g.name }))}
                 value={selectedGroupIds}
                 onChange={setSelectedGroupIds}

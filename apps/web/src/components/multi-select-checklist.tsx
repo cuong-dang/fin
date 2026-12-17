@@ -23,7 +23,7 @@ const MAX_DROPDOWN_HEIGHT = 220;
  * clicking an option toggles its membership.
  *
  * State model mirrors the existing chart filters: `value === null`
- * means "uninitialized" (display the `allLabel` placeholder, treat
+ * means "uninitialized" (display the "All …" placeholder, treat
  * every option as effectively selected). An explicit array — even
  * one matching every option — replaces that. Empty array = "none
  * selected" (intentional filter that excludes everything).
@@ -36,7 +36,7 @@ export function MultiSelectChecklist({
   options,
   value,
   onChange,
-  allLabel,
+  noun,
   ariaLabel,
   miw = 200,
 }: {
@@ -44,9 +44,9 @@ export function MultiSelectChecklist({
   /** null = uninitialized (all-selected placeholder). */
   value: string[] | null;
   onChange: (next: string[]) => void;
-  /** Placeholder shown when nothing's been touched or every option
-   *  is selected (e.g., "All groups", "All tags"). */
-  allLabel: string;
+  /** What the options are, plural and lowercase, for the summary:
+   *  "tags" gives "All tags", "3 tags selected", "No tags selected". */
+  noun: string;
   ariaLabel: string;
   miw?: number;
 }) {
@@ -63,14 +63,15 @@ export function MultiSelectChecklist({
     effectiveSelected.length === allValues.length &&
     allValues.every((v) => effectiveSelected.includes(v));
 
+  // The summary counts the rows that show as checked. A saved value
+  // can also hold ids that are no longer options (a deleted tag, say);
+  // those don't count.
+  const checked = options.filter((o) => effectiveSelected.includes(o.value));
   const displayed = (() => {
-    if (isAllSelected) return allLabel;
-    if (effectiveSelected.length === 0) return "None selected";
-    if (effectiveSelected.length === 1) {
-      const v = effectiveSelected[0]!;
-      return options.find((o) => o.value === v)?.label ?? "1 selected";
-    }
-    return `${effectiveSelected.length} selected`;
+    if (isAllSelected) return `All ${noun}`;
+    if (checked.length === 0) return `No ${noun} selected`;
+    if (checked.length === 1) return checked[0]!.label;
+    return `${checked.length} ${noun} selected`;
   })();
 
   const toggle = (v: string) => {
@@ -91,7 +92,7 @@ export function MultiSelectChecklist({
           type="button"
           onClick={() => combobox.toggleDropdown()}
         >
-          {isAllSelected || effectiveSelected.length === 0 ? (
+          {isAllSelected || checked.length === 0 ? (
             <Input.Placeholder>{displayed}</Input.Placeholder>
           ) : (
             <Text>{displayed}</Text>
