@@ -3,6 +3,7 @@ import {
   cashFlowQuery,
   categoryTagQuery,
   netWorthQuery,
+  UNTAGGED,
 } from "@fin/schemas";
 import { and, eq } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
@@ -15,17 +16,21 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
 
   /**
-   * "Cash flow" chart data. Three directions, nine dimensions:
+   * "Cash flow" chart data. Three directions, ten dimensions. What
+   * each direction counts, and how out and in add up to net, is on
+   * `cashFlowQuery` in @fin/schemas.
    *
    * **out**
-   *   - outTop: 3 synthetic stacks per period (expense / loan / bill).
-   *     Mutually exclusive (CASE order: bill > loan-transfer > expense).
-   *   - outExpenses: stacked by category.
+   *   - outTop: 3 stacks per period: expense, loan (the principal of
+   *     loan payments) and bill.
+   *   - outCategories: all of out by category, plus the principal of
+   *     loan payments as one item. Adds up to net's `out`.
+   *   - outExpenses: the expense stack, by category.
    *   - outExpensesByCategory: one category's subcategory breakdown
    *     (requires `categoryId`). With `subcategoryId`, restricted to
    *     that one subcategory (single series).
-   *   - outLoans: per loan account. With `loanId`, restricted to one
-   *     loan (single series).
+   *   - outLoans: the loan stack, per loan account. With `loanId`,
+   *     restricted to one loan (single series).
    *   - outBills: stacked by bill type (utility / subscription /
    *     other).
    *   - outBillsByType: per-bill stacks within one bill type (requires
@@ -33,27 +38,19 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *     (single series).
    *
    * **in**
-   *   - inTop: income transactions grouped by income-kind category.
+   *   - inTop: all of in by income category, plus loan disbursements
+   *     as one item. Adds up to net's `in`.
    *   - inByCategory: a single income category broken down by
    *     subcategory (requires `categoryId`). With `subcategoryId`,
    *     restricted to that one subcategory (single series).
    *
    * **net**
-   *   - net: one signed value per period (sum of all CASA/CC leg
-   *     amounts) → single series feeding Mantine `AreaChart` in split
-   *     mode (positive teal, negative red). Internal transfers
-   *     (CASA↔CASA, CC payments) cancel because both legs land on
-   *     CASA/CC. Loan-account legs are excluded — financed purchases
-   *     don't move cash today; their cash impact surfaces later as
-   *     loan payments via the `out` direction.
+   *   - net: per period, `in`, `out` (signed negative) and their sum,
+   *     `net`.
    *
-   * Excluded from every dimension: adjustments. The `out` direction
-   * additionally excludes CASA→CASA transfers, CC payments, and
-   * loan-account expenses (handled by the bucket CASE).
-   *
-   * Sums use the negative leg for outTop / outLoans / outBills* (cash
-   * leaving the source). Drill modes sum line amounts directly so the
-   * per-category breakdown is correct for split-line transactions.
+   * Every dimension reads one list of entries, `cashFlowEntries` in
+   * lib/analytics.ts: the lines and loan payments and disbursements
+   * that move money on checking/savings and credit-card accounts.
    */
   app.get("/cash-flow", async (req, reply): Promise<AnalyticsChartResponse> => {
     const params = cashFlowQuery.parse(req.query);
@@ -87,8 +84,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *   - default: GROUP BY category — stacks are top-level categories
    *     of the chosen `direction` (expense or income).
    *   - `categoryId` set: GROUP BY subcategory, filtered to that
-   *     category's lines. Lines with a null subcategory roll up
-   *     under "Other" with id=null.
+   *     category's lines. Lines with no subcategory roll up under
+   *     `NO_SUBCATEGORY`.
    *   - `subcategoryId` set (with `categoryId`): leaf — a single
    *     series for that one subcategory.
    *
@@ -96,8 +93,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    * soft-deleted, so their lines remain, and the chart shows them and
    * drills into them.
    *
-   * Optional `tagId` filter: a UUID restricts to lines tagged with
-   * that tag; the literal `"__none__"` restricts to untagged lines.
+   * Optional `tagIds` filter: a UUID matches lines tagged with that
+   * tag; `UNTAGGED.id` matches untagged lines.
    *
    * Buckets use ids as keys (not names) so the client can robustly
    * track stacks even if names contain special chars.
@@ -131,7 +128,7 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
 
       if (params.tagIds && params.tagIds.length > 0) {
         for (const id of params.tagIds) {
-          if (id === "__none__") continue;
+          if (id === UNTAGGED.id) continue;
           const tag = await findOwned(schema.tags, id, req.auth.workspaceId);
           if (!tag) return reply.code(400).send({ error: "Tag not found" });
         }

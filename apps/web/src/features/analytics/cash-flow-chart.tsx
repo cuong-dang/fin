@@ -39,6 +39,11 @@ const DIRECTION_OPTIONS: { value: Direction; label: string }[] = [
   { value: "net", label: DIRECTION_LABEL.net },
 ];
 
+/**
+ * The Cash flow chart: Out, In or Net per period, with drills into Out
+ * and In. What each counts, and how Out and In mirror each other and
+ * add up to Net, is spelled out on `cashFlowQuery` in @fin/schemas.
+ */
 export function CashFlowChart({
   granularity,
   start,
@@ -96,20 +101,18 @@ export function CashFlowChart({
   const items = q.data?.items ?? [];
   const buckets = q.data?.buckets ?? [];
 
-  // Bucket ids on the wire are either UUIDs or short enum strings —
-  // either way, suitable as a data-row key. Null ids ("Other"
-  // synthetic bucket) get a sentinel so the row stays addressable.
-  // SortedBarChart re-orders the series for stacking and assigns
-  // palette colors by rank; we just need each entry to have a stable
-  // name/label.
+  // Item ids on the wire are UUIDs, short enum strings or a made-up
+  // row's id — any of them works as a data-row key. SortedBarChart
+  // re-orders the series for stacking and assigns palette colors by
+  // rank; we just need each entry to have a stable name/label.
   const series = items.map((item) => ({
-    name: String(item.id ?? "__other__"),
+    name: item.id,
     label: displayItemName(state, item),
   }));
 
   // Pair each drillable item with the segment it produces; non-drillable
-  // items (null id, or item kind unrecognized at this level) drop out.
-  // A leaf, Net included, has nothing further to drill into.
+  // items (a made-up row, or item kind unrecognized at this level) drop
+  // out. A leaf, Net included, has nothing further to drill into.
   const drillable = isLeaf(state)
     ? []
     : items
@@ -117,7 +120,7 @@ export function CashFlowChart({
           const seg = interpretItem(state, item);
           if (!seg) return null;
           return {
-            id: String(item.id),
+            id: item.id,
             label: displayItemName(state, item),
             seg,
           };
@@ -142,6 +145,8 @@ Out is split into three buckets:
 • Bill — charges linked to a recurring bill template.
 • Loan — principal portion of loan payments (the part that pays down debt).
 • Other — everything else: day-to-day spending, one-offs, and the interest portion of loan payments. Equals what the by-category chart shows under Expense, minus bills.
+
+In is split by income category, plus (Loan disbursements): money moved into your account from a loan. It counts as cash in because it lands in your account, and paying it back counts as cash out.
 
 Useful for: do I have enough cushion this month? Could I afford another $X recurring payment?`}
             title="Cash flow"

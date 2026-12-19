@@ -1,8 +1,9 @@
-import type {
-  BillType,
-  CashFlowQuery,
-  ChartItem,
-  Granularity,
+import {
+  type BillType,
+  type CashFlowQuery,
+  type ChartItem,
+  type Granularity,
+  isMadeUpItem,
 } from "@fin/schemas";
 
 // ─── Types ────────────────────────────────────────────────────────────────
@@ -70,7 +71,6 @@ export function crumbLabel(seg: DrillSegment): string {
  * provided name verbatim.
  */
 export function displayItemName(state: ChartState, item: ChartItem): string {
-  if (item.id === null) return item.name;
   const { direction, drill } = state;
   if (direction === "out" && drill.length === 0) {
     return BUCKET_LABEL[item.id as "expense" | "loan" | "bill"] ?? item.name;
@@ -197,13 +197,14 @@ export function stateToQuery(
 /**
  * Given the current state and a server-returned ChartItem, return the
  * DrillSegment that "drilling into" that item would produce, or null
- * if the item isn't drillable (null id, or already at a leaf).
+ * if the item isn't drillable (a made-up row such as "(No
+ * subcategory)", or already at a leaf).
  */
 export function interpretItem(
   state: ChartState,
   item: ChartItem,
 ): DrillSegment | null {
-  if (item.id === null) return null;
+  if (isMadeUpItem(item)) return null;
   if (isLeaf(state)) return null;
 
   const { direction, drill } = state;

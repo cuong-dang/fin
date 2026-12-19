@@ -32,6 +32,10 @@ import {
   type ChartBucket,
   type ChartItem,
   type Granularity,
+  LOAN_DISBURSEMENTS,
+  LOAN_PRINCIPAL,
+  NO_SUBCATEGORY,
+  UNTAGGED,
 } from "@fin/schemas";
 import {
   aliasedTable,
@@ -113,15 +117,12 @@ function currencyDecimals(currency: string): number {
 
 type Row = {
   period: string;
+  // Null only if a query is wrong: money with nothing real to go under
+  // gets a made-up item, such as `NO_SUBCATEGORY`. `shapeResponse`
+  // checks.
   itemId: string | null;
   itemName: string | null;
   amountMinor: string;
-  // Optional per-row sort key (raw truncated date as `YYYY-MM-DD`).
-  // Set by handlers that merge multiple subqueries — periods alone
-  // aren't comparable across granularities (e.g., weekly "Mon DD"
-  // doesn't sort chronologically as text). Internal to the handler;
-  // `shapeResponse` ignores it.
-  _sortKey?: string;
 };
 
 // Inclusive date-range filter. Every handler passes `effectiveDateExpr`
@@ -131,6 +132,16 @@ type Row = {
 // `PgColumn` and `SQL<…>` instances.
 function inDateRange(start: string, end: string, col: SQLWrapper): SQL {
   return between(col as SQL<string>, start, end);
+}
+
+// A drill's item: the line's subcategory, or `NO_SUBCATEGORY` for
+// lines with none. The query left-joins `subcategories` on
+// `subcategoryId`.
+function subcategoryItem(subcategoryId: SQLWrapper) {
+  return {
+    itemId: sql<string>`COALESCE(${subcategoryId}::text, ${NO_SUBCATEGORY.id})`,
+    itemName: sql<string>`COALESCE(${schema.subcategories.name}, ${NO_SUBCATEGORY.name})`,
+  };
 }
 
 // ─── Refund-aware helpers ─────────────────────────────────────────────────
@@ -148,40 +159,25 @@ function inDateRange(start: string, end: string, col: SQLWrapper): SQL {
 // `originalTx` join as `effectiveDateExpr`.
 const effectiveBillIdExpr = sql`COALESCE(${schema.transactions.billId}, ${originalTx.billId})`;
 
-// Line-sum that treats refund lines as signed-negative, so a $30
-// refund line under "Groceries" cancels a $30 expense line under
-// "Groceries" in the same chart bucket. Requires the query to JOIN
-// `transactions` (already true for every line-based handler).
-const refundAwareLineSum = sql<string>`SUM(
-  CASE WHEN ${schema.transactions.type} = 'refund'
+// A line's amount with refund lines signed negative, so a $30 refund
+// line under "Groceries" cancels a $30 expense line under "Groceries"
+// in the same chart bucket. Requires the query to JOIN `transactions`
+// (already true for every line-based query).
+const refundAwareLineAmount = sql`CASE
+  WHEN ${schema.transactions.type} = 'refund'
     THEN -${schema.transactionLines.amount}
-    ELSE ${schema.transactionLines.amount}
-  END
-)::text`;
+  ELSE ${schema.transactionLines.amount}
+END`;
+const refundAwareLineSum = sql<string>`SUM(${refundAwareLineAmount})::text`;
 
 // ─── Cash flow ─────────────────────────────────────────────────────────────
-
-// Outgoing leg side of a transaction (debit) — used by every "out"
-// dimension to restrict to legs whose amount is signed-negative.
-const outflowLegFilter = sql`${schema.transactionLegs.amount} < 0`;
-
-// Same as `outflowLegFilter` but also admits refund txs (whose legs
-// are positive but should be counted as offsetting outflow in the
-// same effective-date bucket). Used by `handleOutTop`, `handleOutBills`,
-// and `handleOutBillsByType`. Pair with `SUM(-leg.amount)`, which
-// flips the positive refund leg to a negative contribution.
-const outflowOrRefundLeg = sql`(${schema.transactionLegs.amount} < 0 OR ${schema.transactions.type} = 'refund')`;
-
-// Adjustments are bookkeeping touch-ups, not real cash-flow events;
-// excluded from the outflow and net dimensions.
-const excludeAdjustments = ne(schema.transactions.type, "adjustment");
 
 // Cash flow is "money moving through everyday accounts" — only legs
 // on checking/savings or credit-card accounts count as real outflow.
 // A leg on a loan account (e.g., a BNPL purchase landing on the loan,
 // or a payment whose source happens to be another loan) is debt
 // incurred or shuffled, not cash leaving the user's pocket. Every
-// out-side handler and `handleNet` apply this filter uniformly so the
+// cash flow entry starts from such a leg (`cashFlowEntries`), so the
 // chart can't double-count financed purchases as both expense and
 // loan payment.
 const everydayAccountFilter = sql`${schema.accounts.type} IN ('checking_savings', 'credit_card')`;
@@ -197,34 +193,192 @@ function accountGroupFilter(ids: readonly string[] | undefined | null) {
   return inArray(schema.accounts.accountGroupId, ids as string[]);
 }
 
+type EntryDirection = "out" | "in";
+
+/**
+ * The list every cash flow view reads: money leaving (`out`) and
+ * entering (`in`) the everyday accounts. Each entry is part of one leg
+ * on an everyday account, and is one of two kinds:
+ *
+ *   - A line, counted through the leg that moved it: the only leg of an
+ *     expense, refund or income, or a transfer's source leg. So each
+ *     line counts once. That covers expenses and bill charges, refunds
+ *     (negative, on their original's date), income, and a transfer's
+ *     lines, such as a loan payment's interest and fees. Carries the
+ *     line's category, subcategory and bill.
+ *   - The loan's side of a transfer between an everyday account and a
+ *     loan: out, the principal of a payment (its leg less its lines);
+ *     in, a disbursement. Carries the loan account.
+ *
+ * So in less out is what the everyday accounts gained, but for
+ * adjustments, which have no lines. A transfer between everyday
+ * accounts, such as a card payment, has no loan side: only its lines
+ * count, the part of it that didn't arrive. Scoped to the query's
+ * workspace, currency, window and account groups.
+ */
+function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
+  const { currency, start, end, accountGroupIds } = params;
+
+  // Both kinds start from a leg (`transactionLegs`, with its `accounts`
+  // row) on an everyday account.
+  const scope = and(
+    eq(schema.transactions.workspaceId, workspaceId),
+    eq(schema.accounts.currency, currency),
+    everydayAccountFilter,
+    inDateRange(start, end, effectiveDateExpr),
+    accountGroupFilter(accountGroupIds),
+  );
+
+  const lines = db
+    .select({
+      date: sql<string>`${effectiveDateExpr}`.as("date"),
+      direction: sql<EntryDirection>`CASE
+        WHEN ${schema.transactions.type} = 'income' THEN 'in'
+        ELSE 'out'
+      END`.as("direction"),
+      categoryId: sql<string | null>`${schema.transactionLines.categoryId}`.as(
+        "category_id",
+      ),
+      subcategoryId: sql<
+        string | null
+      >`${schema.transactionLines.subcategoryId}`.as("subcategory_id"),
+      billId: sql<string | null>`${effectiveBillIdExpr}`.as("bill_id"),
+      loanAccountId: sql<string | null>`NULL::uuid`.as("loan_account_id"),
+      amount: sql<string>`${refundAwareLineAmount}`.as("amount"),
+    })
+    .from(schema.transactionLines)
+    .innerJoin(
+      schema.transactions,
+      eq(schema.transactions.id, schema.transactionLines.transactionId),
+    )
+    .leftJoin(
+      originalTx,
+      eq(originalTx.id, schema.transactions.refundedTransactionId),
+    )
+    // The leg that moved the line. Not a transfer's receiving leg, so
+    // lines on a transfer between everyday accounts count once.
+    .innerJoin(
+      schema.transactionLegs,
+      and(
+        eq(schema.transactionLegs.transactionId, schema.transactions.id),
+        sql`(${schema.transactionLegs.amount} < 0 OR ${schema.transactions.type} IN ('refund', 'income'))`,
+      ),
+    )
+    .innerJoin(
+      schema.accounts,
+      eq(schema.accounts.id, schema.transactionLegs.accountId),
+    )
+    .where(scope);
+
+  const loanLeg = aliasedTable(schema.transactionLegs, "loan_leg");
+  const loanAccount = aliasedTable(schema.accounts, "loan_account");
+  const paysLoan = sql`${schema.transactionLegs.amount} < 0`;
+  // The payment's lines, counted above as lines. A correlated subquery
+  // rather than a join, which would repeat the leg once per line.
+  const linesTotal = sql`COALESCE((
+    SELECT SUM(${schema.transactionLines.amount})
+    FROM ${schema.transactionLines}
+    WHERE ${schema.transactionLines.transactionId} = ${schema.transactions.id}
+  ), 0)::bigint`;
+  const loanSides = db
+    .select({
+      date: sql<string>`${effectiveDateExpr}`.as("date"),
+      direction: sql<EntryDirection>`CASE
+        WHEN ${paysLoan} THEN 'out'
+        ELSE 'in'
+      END`.as("direction"),
+      categoryId: sql<string | null>`NULL::uuid`.as("category_id"),
+      subcategoryId: sql<string | null>`NULL::uuid`.as("subcategory_id"),
+      billId: sql<string | null>`NULL::uuid`.as("bill_id"),
+      loanAccountId: sql<string | null>`${loanAccount.id}`.as(
+        "loan_account_id",
+      ),
+      amount: sql<string>`CASE
+        WHEN ${paysLoan}
+          THEN -${schema.transactionLegs.amount} - ${linesTotal}
+        ELSE ${schema.transactionLegs.amount}
+      END`.as("amount"),
+    })
+    .from(schema.transactionLegs)
+    .innerJoin(
+      schema.transactions,
+      eq(schema.transactions.id, schema.transactionLegs.transactionId),
+    )
+    // A transfer is never a refund: joined only so `effectiveDateExpr`
+    // resolves.
+    .leftJoin(
+      originalTx,
+      eq(originalTx.id, schema.transactions.refundedTransactionId),
+    )
+    .innerJoin(
+      schema.accounts,
+      eq(schema.accounts.id, schema.transactionLegs.accountId),
+    )
+    .innerJoin(
+      loanLeg,
+      and(
+        eq(loanLeg.transactionId, schema.transactions.id),
+        ne(loanLeg.accountId, schema.transactionLegs.accountId),
+      ),
+    )
+    .innerJoin(
+      loanAccount,
+      and(eq(loanAccount.id, loanLeg.accountId), eq(loanAccount.type, "loan")),
+    )
+    .where(and(scope, eq(schema.transactions.type, "transfer")));
+
+  // A UNION ALL in plain SQL: Drizzle's typed `unionAll` can't check
+  // two selects this wide (their row types come out as `never`), and
+  // the column references below don't need its types.
+  return sql`(${lines} UNION ALL ${loanSides}) AS ${sql.identifier(ENTRIES)}`;
+}
+
+// The entries' alias, and a reference to each of their columns.
+// Qualified, because Drizzle writes a subquery's computed columns bare
+// ("category_id"), and a table joined alongside with a column of the
+// same name (`subcategories.category_id`) would make them ambiguous.
+const ENTRIES = "entries";
+function entryColumn<T>(name: string): SQL<T> {
+  return sql<T>`${sql.identifier(ENTRIES)}.${sql.identifier(name)}`;
+}
+const entry = {
+  date: entryColumn<string>("date"),
+  direction: entryColumn<EntryDirection>("direction"),
+  categoryId: entryColumn<string | null>("category_id"),
+  subcategoryId: entryColumn<string | null>("subcategory_id"),
+  billId: entryColumn<string | null>("bill_id"),
+  loanAccountId: entryColumn<string | null>("loan_account_id"),
+  amount: entryColumn<string>("amount"),
+};
+
+const isOut = sql`${entry.direction} = 'out'`;
+const isIn = sql`${entry.direction} = 'in'`;
+// Out's expenses: lines that aren't bill charges, a loan payment's
+// interest and fees included.
+const isExpense = sql`${isOut} AND ${entry.billId} IS NULL AND ${entry.loanAccountId} IS NULL`;
+const entriesTotal = sql<string>`SUM(${entry.amount})::text`;
+
 type CashFlowCtx = { workspaceId: string } & CashFlowQuery & {
+    // `cashFlowEntries`, for `.from()`.
+    entries: SQL;
+    // Over the entries' date.
     periodExpr: SQL<string>;
     truncExpr: SQL<unknown>;
-    legAmountExpr: SQL<string>;
-    lineAmountExpr: SQL<string>;
-    signedLegAmountExpr: SQL<string>;
   };
 
 function buildCashFlowCtx(
   params: CashFlowQuery,
   workspaceId: string,
 ): CashFlowCtx {
-  const { granularity } = params;
-
-  const fmtLit = sql.raw(`'${PERIOD_FORMAT[granularity]}'`);
-  // All cash-flow buckets use the effective date (original tx's date
-  // for refunds, posting date otherwise, NULL while pending). Handlers
-  // must JOIN `originalTx` once for this expression to resolve.
-  const truncExpr = truncExprFor(granularity, effectiveDateExpr);
+  const fmtLit = sql.raw(`'${PERIOD_FORMAT[params.granularity]}'`);
+  const truncExpr = truncExprFor(params.granularity, entry.date);
 
   return {
     workspaceId,
     ...params,
+    entries: cashFlowEntries(params, workspaceId),
     periodExpr: sql<string>`to_char(${truncExpr}, ${fmtLit})`,
     truncExpr,
-    legAmountExpr: sql<string>`SUM(-${schema.transactionLegs.amount})::text`,
-    lineAmountExpr: refundAwareLineSum,
-    signedLegAmountExpr: sql<string>`SUM(${schema.transactionLegs.amount})::text`,
   };
 }
 
@@ -232,13 +386,11 @@ type Handler = (ctx: CashFlowCtx) => Promise<Row[]>;
 
 const CASH_FLOW_HANDLERS: Record<CashFlowDimension, Handler> = {
   outTop: handleOutTop,
-  outExpenses: (ctx) =>
-    handleCategory(ctx, { direction: "expense", drill: false }),
-  outExpensesByCategory: (ctx) =>
-    handleCategory(ctx, { direction: "expense", drill: true }),
-  inTop: (ctx) => handleCategory(ctx, { direction: "income", drill: false }),
-  inByCategory: (ctx) =>
-    handleCategory(ctx, { direction: "income", drill: true }),
+  outCategories: (ctx) => entriesByCategory(ctx, isOut, LOAN_PRINCIPAL),
+  outExpenses: (ctx) => entriesByCategory(ctx, isExpense, LOAN_PRINCIPAL),
+  outExpensesByCategory: (ctx) => entriesBySubcategory(ctx, isExpense),
+  inTop: (ctx) => entriesByCategory(ctx, isIn, LOAN_DISBURSEMENTS),
+  inByCategory: (ctx) => entriesBySubcategory(ctx, isIn),
   outLoans: handleOutLoans,
   outBills: handleOutBills,
   outBillsByType: handleOutBillsByType,
@@ -284,505 +436,153 @@ export async function runCashFlow(
 }
 
 /**
- * `outTop` is line-aware for the `expense` and `bill` buckets and
- * line-subtracting for `loan` — so a loan payment's interest line lands
- * in `expense` (matching the by-category chart) and only the principal
- * portion lands in `loan`.
- *
- *   bill    : sum of refund-aware *lines* on bill-linked txs (a refund
- *             inherits its original's bill via `effectiveBillIdExpr`)
- *   expense : sum of refund-aware *lines* on non-bill expense / refund
- *             / transfer-to-loan txs (interest portion of loan payments)
- *   loan    : per transfer-to-loan tx, `(-source_leg) − sum(lines)` =
- *             principal portion only
- *
- * For pure expense / bill txs the line sum equals `-leg`, so those
- * buckets read the same as the prior leg-based implementation. Only
- * loan payments with line items shift dollars from `loan` to `expense`.
+ * Out in three stacks: `loan`, the principal of loan payments; `bill`,
+ * bill charges less their refunds; and `expense`, the rest, a loan
+ * payment's interest and fees included.
  */
 async function handleOutTop(ctx: CashFlowCtx): Promise<Row[]> {
-  const [billRows, expenseRows, loanRows] = await Promise.all([
-    outTopLineBucket(ctx, "bill"),
-    outTopLineBucket(ctx, "expense"),
-    outTopLoanPrincipal(ctx),
-  ]);
-  // Each subquery is internally sorted, but concatenating dumps all
-  // of one bucket's periods before the next bucket's. `shapeResponse`
-  // pivots into a Map keyed by period and preserves *insertion*
-  // order — so the output buckets array would come out non-
-  // chronological. Re-sort by the per-row sort key (the truncated
-  // date as `YYYY-MM-DD`, monotonic for every granularity) before
-  // pivoting. Then strip the helper field so the shape matches `Row`.
-  const merged = [...billRows, ...expenseRows, ...loanRows];
-  merged.sort((a, b) => (a._sortKey ?? "").localeCompare(b._sortKey ?? ""));
-  return merged.map(({ _sortKey: _drop, ...row }) => row);
-}
-
-/**
- * Line-based bucket for `outTop`. Sums `transaction_lines` refund-aware,
- * scoped to transactions that have at least one outflow / refund leg on
- * an everyday account (so BNPL-on-loan and CASA↔CASA stay excluded).
- */
-async function outTopLineBucket(
-  ctx: CashFlowCtx,
-  kind: "bill" | "expense",
-): Promise<Row[]> {
-  const {
-    workspaceId,
-    currency,
-    start,
-    end,
-    accountGroupIds,
-    periodExpr,
-    truncExpr,
-  } = ctx;
-
-  // EXISTS-filter: at least one outflow (or refund) leg on an everyday
-  // account. Account-group filter, if present, applies inside.
-  const groupClause =
-    accountGroupIds && accountGroupIds.length > 0
-      ? sql` AND a.account_group_id = ANY(${sql.raw(
-          `ARRAY[${accountGroupIds.map((id) => `'${id}'`).join(",")}]::uuid[]`,
-        )})`
-      : sql.empty();
-  const hasEverydayOutflow = sql`EXISTS (
-    SELECT 1 FROM transaction_legs lg
-    JOIN accounts a ON a.id = lg.account_id
-    WHERE lg.transaction_id = ${schema.transactions.id}
-      AND a.type IN ('checking_savings', 'credit_card')
-      AND (lg.amount < 0 OR ${schema.transactions.type} = 'refund')${groupClause}
-  )`;
-
-  const bucketLit = sql.raw(`'${kind}'`);
-  const billCondition =
-    kind === "bill"
-      ? sql`${effectiveBillIdExpr} IS NOT NULL`
-      : sql`${effectiveBillIdExpr} IS NULL`;
-  // Expense bucket pulls in `transfer` so loan-payment interest lines
-  // count (their lines are the interest portions). Bill bucket is
-  // expense/refund only.
-  const typeCondition =
-    kind === "bill"
-      ? inArray(schema.transactions.type, ["expense", "refund"])
-      : inArray(schema.transactions.type, ["expense", "refund", "transfer"]);
-
+  const { entries, periodExpr, truncExpr } = ctx;
+  const bucket = sql<string>`CASE
+    WHEN ${entry.loanAccountId} IS NOT NULL THEN 'loan'
+    WHEN ${entry.billId} IS NOT NULL THEN 'bill'
+    ELSE 'expense'
+  END`;
   return db
     .select({
       period: periodExpr,
-      itemId: sql<string>`${bucketLit}`,
-      itemName: sql<string>`${bucketLit}`,
-      amountMinor: refundAwareLineSum,
-      _sortKey: sql<string>`to_char(${truncExpr}, 'YYYY-MM-DD')`,
+      itemId: bucket,
+      itemName: bucket,
+      amountMinor: entriesTotal,
     })
-    .from(schema.transactionLines)
-    .innerJoin(
-      schema.transactions,
-      eq(schema.transactions.id, schema.transactionLines.transactionId),
-    )
-    .leftJoin(
-      originalTx,
-      eq(originalTx.id, schema.transactions.refundedTransactionId),
-    )
-    .where(
-      and(
-        eq(schema.transactions.workspaceId, workspaceId),
-        eq(schema.transactionLines.currency, currency),
-        excludeAdjustments,
-        billCondition,
-        typeCondition,
-        inDateRange(start, end, effectiveDateExpr),
-        hasEverydayOutflow,
-      ),
-    )
-    .groupBy(truncExpr);
-}
-
-/**
- * Loan bucket for `outTop`: principal portion of transfer-to-loan
- * payments — `(-source_leg) − sum(lines per tx)`. The line sum is
- * computed via a correlated subquery so a multi-line interest split
- * is captured without joining lines (which would multiply leg rows).
- */
-async function outTopLoanPrincipal(ctx: CashFlowCtx): Promise<Row[]> {
-  const {
-    workspaceId,
-    currency,
-    start,
-    end,
-    accountGroupIds,
-    periodExpr,
-    truncExpr,
-  } = ctx;
-
-  const destLeg = aliasedTable(schema.transactionLegs, "dest_leg");
-  const destAcc = aliasedTable(schema.accounts, "dest_acc");
-
-  const principalSum = sql<string>`SUM(-${schema.transactionLegs.amount} - COALESCE((
-    SELECT SUM(${schema.transactionLines.amount})
-    FROM ${schema.transactionLines}
-    WHERE ${schema.transactionLines.transactionId} = ${schema.transactions.id}
-  ), 0))::text`;
-
-  return (
-    db
-      .select({
-        period: periodExpr,
-        itemId: sql<string>`'loan'`,
-        itemName: sql<string>`'loan'`,
-        amountMinor: principalSum,
-        _sortKey: sql<string>`to_char(${truncExpr}, 'YYYY-MM-DD')`,
-      })
-      .from(schema.transactionLegs)
-      .innerJoin(
-        schema.transactions,
-        eq(schema.transactions.id, schema.transactionLegs.transactionId),
-      )
-      // Refunds never reach loan-payment legs — kept only so
-      // `effectiveDateExpr` resolves uniformly across handlers.
-      .leftJoin(
-        originalTx,
-        eq(originalTx.id, schema.transactions.refundedTransactionId),
-      )
-      .innerJoin(
-        schema.accounts,
-        eq(schema.accounts.id, schema.transactionLegs.accountId),
-      )
-      .innerJoin(
-        destLeg,
-        and(
-          eq(destLeg.transactionId, schema.transactions.id),
-          ne(destLeg.accountId, schema.transactionLegs.accountId),
-        ),
-      )
-      .innerJoin(
-        destAcc,
-        and(eq(destAcc.id, destLeg.accountId), eq(destAcc.type, "loan")),
-      )
-      .where(
-        and(
-          eq(schema.transactions.workspaceId, workspaceId),
-          eq(schema.accounts.currency, currency),
-          eq(schema.transactions.type, "transfer"),
-          outflowLegFilter,
-          everydayAccountFilter,
-          inDateRange(start, end, effectiveDateExpr),
-          accountGroupFilter(accountGroupIds),
-        ),
-      )
-      .groupBy(truncExpr)
-  );
-}
-
-/**
- * Shared category/subcategory query for both `outExpenses*` and
- * `in*` dimensions. `direction` swaps the `transactions.type` filter
- * (and toggles the bill exclusion for the expense side — keyed on
- * `effectiveBillIdExpr`, so refunds of bill charges stay excluded too,
- * matching `outTop`'s expense bucket). `drill`
- * switches between grouping by category and grouping by subcategory
- * within one category (then `ctx.categoryId` becomes required, and
- * `ctx.subcategoryId` optionally narrows to a single subcategory →
- * single series).
- */
-async function handleCategory(
-  ctx: CashFlowCtx,
-  mode: { direction: "income" | "expense"; drill: boolean },
-): Promise<Row[]> {
-  const {
-    workspaceId,
-    start,
-    end,
-    currency,
-    accountGroupIds,
-    categoryId,
-    subcategoryId,
-    periodExpr,
-    truncExpr,
-    lineAmountExpr,
-  } = ctx;
-
-  const isIncome = mode.direction === "income";
-  const drilling = mode.drill;
-
-  const base = db
-    .select({
-      period: periodExpr,
-      itemId: drilling
-        ? schema.transactionLines.subcategoryId
-        : schema.categories.id,
-      itemName: drilling ? schema.subcategories.name : schema.categories.name,
-      amountMinor: lineAmountExpr,
-    })
-    .from(schema.transactionLines)
-    .innerJoin(
-      schema.transactions,
-      eq(schema.transactions.id, schema.transactionLines.transactionId),
-    )
-    .leftJoin(
-      originalTx,
-      eq(originalTx.id, schema.transactions.refundedTransactionId),
-    )
-    .innerJoin(
-      schema.transactionLegs,
-      eq(
-        schema.transactionLegs.transactionId,
-        schema.transactionLines.transactionId,
-      ),
-    )
-    .innerJoin(
-      schema.accounts,
-      eq(schema.accounts.id, schema.transactionLegs.accountId),
-    );
-
-  // Income direction: only `type='income'` rows. Refunds are NOT
-  // income and are excluded automatically by this filter.
-  // Expense direction: include expense, refund, AND transfer rows.
-  // Transfers don't normally carry lines, but loan-payment transfers
-  // can — the line(s) categorize the interest portion. Including
-  // `transfer` here keeps the drilled view consistent with `outTop`'s
-  // expense bucket (which already counts interest lines). Refund line
-  // amounts come through the CASE-signed `lineAmountExpr` as
-  // negatives, so they net against the original spend in the same
-  // effective-date bucket.
-  const typeFilter = isIncome
-    ? eq(schema.transactions.type, "income")
-    : inArray(schema.transactions.type, ["expense", "refund", "transfer"]);
-
-  const where = and(
-    eq(schema.transactions.workspaceId, workspaceId),
-    eq(schema.transactionLines.currency, currency),
-    typeFilter,
-    !isIncome ? sql`${effectiveBillIdExpr} IS NULL` : undefined,
-    !isIncome ? everydayAccountFilter : undefined,
-    inDateRange(start, end, effectiveDateExpr),
-    accountGroupFilter(accountGroupIds),
-  );
-
-  if (drilling) {
-    if (!categoryId) {
-      throw new Error("categoryId required for drilling");
-    }
-    // With `subcategoryId` set, restrict to lines under that one
-    // subcategory — the result reads as a single series (or empty if
-    // the id doesn't match any line in the user's workspace; the
-    // workspace filter on transactions prevents cross-tenant reads).
-    return base
-      .leftJoin(
-        schema.subcategories,
-        eq(schema.subcategories.id, schema.transactionLines.subcategoryId),
-      )
-      .where(
-        and(
-          where,
-          eq(schema.transactionLines.categoryId, categoryId),
-          subcategoryId
-            ? eq(schema.transactionLines.subcategoryId, subcategoryId)
-            : undefined,
-        ),
-      )
-      .groupBy(
-        truncExpr,
-        schema.transactionLines.subcategoryId,
-        schema.subcategories.name,
-      )
-      .orderBy(truncExpr);
-  }
-
-  return base
-    .innerJoin(
-      schema.categories,
-      eq(schema.categories.id, schema.transactionLines.categoryId),
-    )
-    .where(where)
-    .groupBy(truncExpr, schema.categories.id, schema.categories.name)
+    .from(entries)
+    .where(isOut)
+    .groupBy(truncExpr, bucket)
     .orderBy(truncExpr);
 }
 
-async function handleOutLoans(ctx: CashFlowCtx): Promise<Row[]> {
-  const {
-    workspaceId,
-    start,
-    end,
-    currency,
-    accountGroupIds,
-    loanId,
-    periodExpr,
-    truncExpr,
-  } = ctx;
-
-  // Per-loan breakdown (transfers to loan accounts). With `loanId`
-  // set, restricts to a single loan and the result reads as one
-  // series — same shape, just one item.
-  //
-  // Reports **principal** per loan (matches `outTop`'s loan bucket
-  // semantics): `(-source_leg) − sum(lines per tx)`. The interest
-  // portion of any payment surfaces in the by-category chart and in
-  // `outTop`'s expense bucket, not here.
-  const destLeg = aliasedTable(schema.transactionLegs, "dest_leg");
-  const destAcc = aliasedTable(schema.accounts, "dest_acc");
-  const principalSum = sql<string>`SUM(-${schema.transactionLegs.amount} - COALESCE((
-    SELECT SUM(${schema.transactionLines.amount})
-    FROM ${schema.transactionLines}
-    WHERE ${schema.transactionLines.transactionId} = ${schema.transactions.id}
-  ), 0))::text`;
-  return (
-    db
-      .select({
-        period: periodExpr,
-        itemId: destAcc.id,
-        itemName: destAcc.name,
-        amountMinor: principalSum,
-      })
-      .from(schema.transactionLegs)
-      .innerJoin(
-        schema.transactions,
-        eq(schema.transactions.id, schema.transactionLegs.transactionId),
-      )
-      // Loan payments are transfers — refunds never reach this handler.
-      // The leftJoin is only here so `truncExpr` (which references
-      // `originalTx`) is valid SQL. Non-refund rows leave the alias
-      // NULL, so `effectiveDateExpr` collapses to `tx.date`.
-      .leftJoin(
-        originalTx,
-        eq(originalTx.id, schema.transactions.refundedTransactionId),
-      )
-      .innerJoin(
-        schema.accounts,
-        eq(schema.accounts.id, schema.transactionLegs.accountId),
-      )
-      .innerJoin(
-        destLeg,
-        and(
-          eq(destLeg.transactionId, schema.transactions.id),
-          ne(destLeg.accountId, schema.transactionLegs.accountId),
-        ),
-      )
-      .innerJoin(
-        destAcc,
-        and(eq(destAcc.id, destLeg.accountId), eq(destAcc.type, "loan")),
-      )
-      .where(
-        and(
-          eq(schema.transactions.workspaceId, workspaceId),
-          eq(schema.accounts.currency, currency),
-          outflowLegFilter,
-          everydayAccountFilter,
-          inDateRange(start, end, effectiveDateExpr),
-          accountGroupFilter(accountGroupIds),
-          loanId ? eq(destAcc.id, loanId) : undefined,
-        ),
-      )
-      .groupBy(truncExpr, destAcc.id, destAcc.name)
-      .orderBy(truncExpr)
-  );
+/**
+ * The entries `where` picks, by category. A loan's side of a transfer
+ * has none; if `where` lets one in, it goes under `loanSide`, the
+ * direction's loan item.
+ */
+async function entriesByCategory(
+  ctx: CashFlowCtx,
+  where: SQL,
+  loanSide: ChartItem,
+): Promise<Row[]> {
+  const { entries, periodExpr, truncExpr } = ctx;
+  return db
+    .select({
+      period: periodExpr,
+      itemId: sql<string>`COALESCE(${entry.categoryId}::text, ${loanSide.id})`,
+      itemName: sql<string>`COALESCE(${schema.categories.name}, ${loanSide.name})`,
+      amountMinor: entriesTotal,
+    })
+    .from(entries)
+    .leftJoin(schema.categories, eq(schema.categories.id, entry.categoryId))
+    .where(where)
+    .groupBy(truncExpr, entry.categoryId, schema.categories.name)
+    .orderBy(truncExpr);
 }
 
-async function handleOutBills(ctx: CashFlowCtx): Promise<Row[]> {
-  const {
-    workspaceId,
-    start,
-    end,
-    currency,
-    accountGroupIds,
-    periodExpr,
-    truncExpr,
-    legAmountExpr,
-  } = ctx;
+/**
+ * The entries `where` picks in one category (`ctx.categoryId`,
+ * required), by subcategory. With `ctx.subcategoryId` set, that one
+ * subcategory alone: a single series (or none, if no line in the
+ * workspace has it).
+ */
+async function entriesBySubcategory(
+  ctx: CashFlowCtx,
+  where: SQL,
+): Promise<Row[]> {
+  const { entries, categoryId, subcategoryId, periodExpr, truncExpr } = ctx;
+  if (!categoryId) {
+    throw new Error("categoryId required for drilling");
+  }
+  return db
+    .select({
+      period: periodExpr,
+      ...subcategoryItem(entry.subcategoryId),
+      amountMinor: entriesTotal,
+    })
+    .from(entries)
+    .leftJoin(
+      schema.subcategories,
+      eq(schema.subcategories.id, entry.subcategoryId),
+    )
+    .where(
+      and(
+        where,
+        eq(entry.categoryId, categoryId),
+        subcategoryId ? eq(entry.subcategoryId, subcategoryId) : undefined,
+      ),
+    )
+    .groupBy(truncExpr, entry.subcategoryId, schema.subcategories.name)
+    .orderBy(truncExpr);
+}
 
-  // Stack per bill type (utility / subscription / other). The type
-  // string itself doubles as both id and name for the wire — the
-  // client renders a friendly label from the enum.
-  //
-  // Refund-aware: the bills join keys on `effectiveBillIdExpr`, so a
-  // refund row (own `bill_id` NULL) inherits the bill via its original.
-  // `outflowOrRefundLeg` admits the refund's positive leg;
-  // `SUM(-leg.amount)` flips it negative so the refund offsets the
-  // original charge in the same effective-date bucket.
+/**
+ * The principal of loan payments, per loan account. With `loanId` set,
+ * that one loan alone: a single series. A payment's interest and fees
+ * are lines, so they count as expenses instead.
+ */
+async function handleOutLoans(ctx: CashFlowCtx): Promise<Row[]> {
+  const { entries, loanId, periodExpr, truncExpr } = ctx;
+  return db
+    .select({
+      period: periodExpr,
+      itemId: schema.accounts.id,
+      itemName: schema.accounts.name,
+      amountMinor: entriesTotal,
+    })
+    .from(entries)
+    .innerJoin(schema.accounts, eq(schema.accounts.id, entry.loanAccountId))
+    .where(and(isOut, loanId ? eq(entry.loanAccountId, loanId) : undefined))
+    .groupBy(truncExpr, schema.accounts.id, schema.accounts.name)
+    .orderBy(truncExpr);
+}
+
+/**
+ * Bill charges less their refunds (a refund inherits its original's
+ * bill), by bill type: utility, subscription or other. The type string
+ * doubles as id and name; the client shows a friendlier label.
+ */
+async function handleOutBills(ctx: CashFlowCtx): Promise<Row[]> {
+  const { entries, periodExpr, truncExpr } = ctx;
   const typeExpr = sql<string>`${schema.bills.type}`;
   return db
     .select({
       period: periodExpr,
       itemId: typeExpr,
       itemName: typeExpr,
-      amountMinor: legAmountExpr,
+      amountMinor: entriesTotal,
     })
-    .from(schema.transactionLegs)
-    .innerJoin(
-      schema.transactions,
-      eq(schema.transactions.id, schema.transactionLegs.transactionId),
-    )
-    .leftJoin(
-      originalTx,
-      eq(originalTx.id, schema.transactions.refundedTransactionId),
-    )
-    .innerJoin(
-      schema.accounts,
-      eq(schema.accounts.id, schema.transactionLegs.accountId),
-    )
-    .innerJoin(schema.bills, sql`${schema.bills.id} = ${effectiveBillIdExpr}`)
-    .where(
-      and(
-        eq(schema.transactions.workspaceId, workspaceId),
-        eq(schema.accounts.currency, currency),
-        outflowOrRefundLeg,
-        everydayAccountFilter,
-        inDateRange(start, end, effectiveDateExpr),
-        accountGroupFilter(accountGroupIds),
-      ),
-    )
+    .from(entries)
+    .innerJoin(schema.bills, eq(schema.bills.id, entry.billId))
+    .where(isOut)
     .groupBy(truncExpr, schema.bills.type)
     .orderBy(truncExpr);
 }
 
+/**
+ * One bill type's charges (`billType`), per bill, as in `outBills`.
+ * With `billId` set, that one bill alone: a single series.
+ */
 async function handleOutBillsByType(ctx: CashFlowCtx): Promise<Row[]> {
-  const {
-    workspaceId,
-    start,
-    end,
-    currency,
-    accountGroupIds,
-    billType: billTypeFilter,
-    billId,
-    periodExpr,
-    truncExpr,
-    legAmountExpr,
-  } = ctx;
-
-  // Per-bill stacks. `billType` filter restricts to one bill type
-  // (e.g., all subscription bills). `billId` filter restricts to a
-  // single bill (leaf — series shape is the same, just one item).
-  // Refund-aware via the same `effectiveBillIdExpr` join +
-  // `outflowOrRefundLeg` pattern as `handleOutBills` — see comment there.
+  const { entries, billType, billId, periodExpr, truncExpr } = ctx;
   return db
     .select({
       period: periodExpr,
       itemId: schema.bills.id,
       itemName: schema.bills.name,
-      amountMinor: legAmountExpr,
+      amountMinor: entriesTotal,
     })
-    .from(schema.transactionLegs)
-    .innerJoin(
-      schema.transactions,
-      eq(schema.transactions.id, schema.transactionLegs.transactionId),
-    )
-    .leftJoin(
-      originalTx,
-      eq(originalTx.id, schema.transactions.refundedTransactionId),
-    )
-    .innerJoin(
-      schema.accounts,
-      eq(schema.accounts.id, schema.transactionLegs.accountId),
-    )
-    .innerJoin(schema.bills, sql`${schema.bills.id} = ${effectiveBillIdExpr}`)
+    .from(entries)
+    .innerJoin(schema.bills, eq(schema.bills.id, entry.billId))
     .where(
       and(
-        eq(schema.transactions.workspaceId, workspaceId),
-        eq(schema.accounts.currency, currency),
-        outflowOrRefundLeg,
-        everydayAccountFilter,
-        inDateRange(start, end, effectiveDateExpr),
-        accountGroupFilter(accountGroupIds),
-        billTypeFilter ? eq(schema.bills.type, billTypeFilter) : undefined,
+        isOut,
+        billType ? eq(schema.bills.type, billType) : undefined,
         billId ? eq(schema.bills.id, billId) : undefined,
       ),
     )
@@ -790,112 +590,27 @@ async function handleOutBillsByType(ctx: CashFlowCtx): Promise<Row[]> {
     .orderBy(truncExpr);
 }
 
+/**
+ * Three series per period: `in`, the in entries' total; `out`, the out
+ * entries' total, signed negative; and `net = in + out`. Mantine's
+ * `<CompositeChart>` with `stackOffset="sign"` then stacks `in` above
+ * zero, `out` below, and the client overlays `net` as a line.
+ */
 async function handleNet(ctx: CashFlowCtx): Promise<Row[]> {
-  const {
-    workspaceId,
-    start,
-    end,
-    currency,
-    accountGroupIds,
-    periodExpr,
-    truncExpr,
-  } = ctx;
-
-  // Three series per period — `in` (positive legs), `out`
-  // (signed-negative legs), and `net = in + out`. Mantine's
-  // `<CompositeChart>` with `stackOffset="sign"` then stacks `in`
-  // above zero, `out` below, and the client overlays `net` as a line.
-  //
-  // Loan-account legs are excluded by `everydayAccountFilter` (see
-  // top of this section). Internal transfers (CASA↔CASA, CC payments)
-  // are filtered out too — they'd inflate both bars equally without
-  // changing net. A transfer with at least one leg on a loan account
-  // IS real cash flow (the CASA leg surfaces as outflow), so the
-  // filter keeps those by EXISTS-checking for a loan leg.
-  //
-  // Inlined as a single `sql<boolean>` to avoid an extra `sql\`NOT
-  // (${frag})\`` wrap, which broke chain-type inference (downstream
-  // `rows` collapsed to `never[]`).
-  const excludeInternalTransfers: SQL = sql`NOT (${schema.transactions.type} = 'transfer' AND NOT EXISTS (
-    SELECT 1 FROM transaction_legs tl
-    INNER JOIN accounts a ON a.id = tl.account_id
-    WHERE tl.transaction_id = ${schema.transactions.id}
-      AND a.type = 'loan'
-  ))`;
-  // cashIn  = income / transfer-in legs (positive).
-  // cashOut = expense / transfer-out legs (negative) PLUS refund legs
-  //           (positive amount, added so they partially offset the
-  //           original outflow in the same effective-date period).
-  // Refund legs are explicitly handled first so they never appear in
-  // cashIn — refunds aren't income.
-  // TODO: revisit when we model personal loans / cash advances. The
-  // `amount > 0` branch below currently catches non-income,
-  // non-refund positive CASA/CC legs — in practice, a transfer FROM
-  // a loan account INTO a CASA/CC (e.g., a loan disbursement landing
-  // in checking). We count it as cash-in today because the money
-  // really did land — but it's debt, not income, and users may
-  // prefer it excluded once that flow actually exists. No data
-  // drives this yet, so the current behavior stands.
-  const cashInExpr = sql<string>`SUM(CASE
-    WHEN ${schema.transactions.type} = 'refund' THEN 0
-    WHEN ${schema.transactions.type} = 'income' THEN ${schema.transactionLegs.amount}
-    WHEN ${schema.transactionLegs.amount} > 0 THEN ${schema.transactionLegs.amount}
-    ELSE 0
-  END)::text`;
-  const cashOutExpr = sql<string>`SUM(CASE
-    WHEN ${schema.transactions.type} = 'refund' THEN ${schema.transactionLegs.amount}
-    WHEN ${schema.transactions.type} = 'income' THEN 0
-    WHEN ${schema.transactionLegs.amount} < 0 THEN ${schema.transactionLegs.amount}
-    ELSE 0
-  END)::text`;
-
-  // Bind the where clause to a local first. Computing this `and(...)`
-  // inline — combined with `excludeInternalTransfers` AND the
-  // `originalTx` leftJoin — tips TS over the instantiation-depth
-  // limit, and the chain's awaited row type collapses to `never`.
-  // Hoisting it keeps the chain's inference shallow.
-  const whereExpr = and(
-    eq(schema.transactions.workspaceId, workspaceId),
-    eq(schema.accounts.currency, currency),
-    everydayAccountFilter,
-    excludeAdjustments,
-    excludeInternalTransfers,
-    inDateRange(start, end, effectiveDateExpr),
-    accountGroupFilter(accountGroupIds),
-  );
-
-  // Cast the awaited chain — the combination of an aliased self-join
-  // (`originalTx`), the `excludeInternalTransfers` NOT-EXISTS, and
-  // three SQL<string> select fields tips TS past its instantiation
-  // depth and collapses the inferred row type to `never`. The SQL is
-  // sound; we name the runtime shape explicitly.
-  type CashRow = { period: string; cashIn: string; cashOut: string };
-  const rows = (await db
+  const { entries, periodExpr, truncExpr } = ctx;
+  const rows = await db
     .select({
       period: periodExpr,
-      cashIn: cashInExpr,
-      cashOut: cashOutExpr,
+      cashIn: sql<string>`COALESCE(SUM(${entry.amount}) FILTER (WHERE ${isIn}), 0)::text`,
+      cashOut: sql<string>`COALESCE(SUM(${entry.amount}) FILTER (WHERE ${isOut}), 0)::text`,
     })
-    .from(schema.transactionLegs)
-    .innerJoin(
-      schema.transactions,
-      eq(schema.transactions.id, schema.transactionLegs.transactionId),
-    )
-    .innerJoin(
-      schema.accounts,
-      eq(schema.accounts.id, schema.transactionLegs.accountId),
-    )
-    .leftJoin(
-      originalTx,
-      eq(originalTx.id, schema.transactions.refundedTransactionId),
-    )
-    .where(whereExpr)
+    .from(entries)
     .groupBy(truncExpr)
-    .orderBy(truncExpr)) as CashRow[];
+    .orderBy(truncExpr);
 
   return rows.flatMap((r) => {
     const cashIn = BigInt(r.cashIn);
-    const cashOut = BigInt(r.cashOut);
+    const cashOut = -BigInt(r.cashOut);
     return [
       {
         period: r.period,
@@ -930,7 +645,7 @@ type CategoryTagCtx = {
   direction: "income" | "expense";
   categoryId?: string | undefined;
   subcategoryId?: string | undefined;
-  tagIds?: readonly (string | "__none__")[] | undefined;
+  tagIds?: readonly string[] | undefined;
 
   // derived
   drilling: boolean;
@@ -958,7 +673,7 @@ function buildCategoryTagCtx(
   // Multi-tag filter (OR / union):
   //   - undefined            → no filter
   //   - empty array          → match nothing (multi-select "empty = show none")
-  //   - includes "__none__"  → also include lines with no tags
+  //   - includes UNTAGGED.id → also include lines with no tags
   //   - includes UUIDs       → also include lines tagged with any of them
   const tagFilter = buildTagFilter(tagIds);
 
@@ -974,18 +689,18 @@ function buildCategoryTagCtx(
 }
 
 function buildTagFilter(
-  tagIds: readonly (string | "__none__")[] | undefined,
+  tagIds: readonly string[] | undefined,
 ): SQL | undefined {
   if (!tagIds) return undefined;
   if (tagIds.length === 0) return sql`false`;
-  const wantsUntagged = tagIds.includes("__none__");
-  const concrete = tagIds.filter((t): t is string => t !== "__none__");
+  const wantsUntagged = tagIds.includes(UNTAGGED.id);
+  const concrete = tagIds.filter((t) => t !== UNTAGGED.id);
   const untaggedClause = sql`NOT EXISTS (
     SELECT 1 FROM transaction_line_tags lt
     WHERE lt.line_id = ${schema.transactionLines.id}
   )`;
   if (concrete.length === 0) {
-    // Only "__none__" present.
+    // Only UNTAGGED.id present.
     return wantsUntagged ? untaggedClause : sql`false`;
   }
   const taggedClause = sql`EXISTS (
@@ -1006,8 +721,8 @@ function buildTagFilter(
  * `tagFilter`, if set, narrows lines to one tag id or to untagged
  * lines.
  *
- * Intentionally *omits* two filters that cash-flow's `handleCategory`
- * applies, because this chart partitions by category — not by
+ * Intentionally *omits* two filters that cash flow's expense views
+ * apply, because this chart partitions by category — not by
  * money-flow bucket:
  *   - No `accounts.type IN ('checking_savings', 'credit_card')`
  *     filter. Loan-account expenses (financed purchases) are
@@ -1036,10 +751,9 @@ async function handleCategoryTag(ctx: CategoryTagCtx): Promise<Row[]> {
   const base = db
     .select({
       period: periodExpr,
-      itemId: drilling
-        ? schema.transactionLines.subcategoryId
-        : schema.categories.id,
-      itemName: drilling ? schema.subcategories.name : schema.categories.name,
+      ...(drilling
+        ? subcategoryItem(schema.transactionLines.subcategoryId)
+        : { itemId: schema.categories.id, itemName: schema.categories.name }),
       amountMinor: amountExpr,
     })
     .from(schema.transactionLines)
@@ -1065,7 +779,7 @@ async function handleCategoryTag(ctx: CategoryTagCtx): Promise<Row[]> {
     // subcategory — the result reads as a single series (or empty if
     // the id doesn't match any line in the workspace; the workspace
     // filter on transactions prevents cross-tenant reads). Mirrors
-    // cash-flow's `handleCategory` leaf.
+    // cash flow's `entriesBySubcategory` leaf.
     return base
       .leftJoin(
         schema.subcategories,
@@ -1311,8 +1025,7 @@ export async function runNetWorth(
  *
  * `itemOrder`, when provided, fixes the order of the `items` array
  * (filtered to ids actually present in the rows). Without it, items
- * are sorted alphabetically by name. Null ids ("Other"-style)
- * collapse to a single synthetic item.
+ * are sorted alphabetically by name.
  */
 function shapeResponse(
   rows: Row[],
@@ -1326,8 +1039,12 @@ function shapeResponse(
   const itemsById = new Map<string, string>();
 
   for (const r of rows) {
-    const id = r.itemId ?? "__none__";
-    const name = r.itemName ?? "Other";
+    const { itemId: id, itemName: name } = r;
+    if (id === null || name === null) {
+      throw new Error(
+        `Invariant: chart row for ${r.period} has no item ${id === null ? "id" : "name"}`,
+      );
+    }
     const amount = Number(r.amountMinor);
     itemsById.set(id, name);
 
@@ -1340,7 +1057,7 @@ function shapeResponse(
   }
 
   const items = options?.itemOrder
-    ? options.itemOrder.filter((i) => i.id !== null && itemsById.has(i.id))
+    ? options.itemOrder.filter((i) => itemsById.has(i.id))
     : [...itemsById.entries()]
         .map(([id, name]) => ({ id, name }))
         .sort((a, b) => a.name.localeCompare(b.name));
