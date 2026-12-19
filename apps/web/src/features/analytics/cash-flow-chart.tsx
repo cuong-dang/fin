@@ -172,6 +172,7 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
         <DrillRow
           labels={state.drill.map(crumbLabel)}
           options={drillable.map((d) => ({ id: d.id, label: d.label }))}
+          rootLabel={DIRECTION_LABEL[direction]}
           onPick={(id) => {
             const hit = drillable.find((d) => d.id === id);
             if (hit) {

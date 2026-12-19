@@ -21,12 +21,17 @@ import { useMemo } from "react";
 import { type DrillSeg, resolveDrill } from "./category-tag-drill";
 import { useListFilter } from "./use-list-filter";
 
+export const DIRECTION_LABEL: Record<CategoryChartDirection, string> = {
+  expense: "Expense",
+  income: "Income",
+};
+
 export const DIRECTION_OPTIONS: {
   value: CategoryChartDirection;
   label: string;
 }[] = [
-  { value: "expense", label: "Expense" },
-  { value: "income", label: "Income" },
+  { value: "expense", label: DIRECTION_LABEL.expense },
+  { value: "income", label: DIRECTION_LABEL.income },
 ];
 
 // Client-side sentinel matching the server's "untagged" filter — a

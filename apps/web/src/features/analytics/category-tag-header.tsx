@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import {
   type CategoryTagState,
+  DIRECTION_LABEL,
   DIRECTION_OPTIONS,
   drillableItems,
   itemKey,
@@ -83,6 +84,7 @@ export function CategoryTagHeader({
       <DrillRow
         labels={state.drill.map((s) => s.label)}
         options={drillable.map((d) => ({ id: d.id, label: d.label }))}
+        rootLabel={DIRECTION_LABEL[state.direction]}
         onPick={(id) => {
           const hit = drillable.find((d) => d.id === id);
           if (hit) state.drillInto(hit);
