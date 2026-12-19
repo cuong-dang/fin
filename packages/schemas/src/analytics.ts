@@ -50,8 +50,9 @@ export const cashFlowDimension = z.enum([
   "inTop", // stack by income category
   "inByCategory", // one category → subcategory stack (requires categoryId; with subcategoryId → single series)
   // direction=net
-  // Two stacks per period: `in` (positive sums) and `out` (signed
-  // negative). The client renders them as diverging bars.
+  // Per period: `in` (positive sums), `out` (signed negative) and their
+  // sum, `net`. The client renders in and out as diverging bars and net
+  // as a line.
   "net",
 ]);
 export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
@@ -68,9 +69,9 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  *
  * **in** sums income transactions by category, with subcategory drill.
  *
- * **net** returns two stacks per period from CASA/CC legs: `in`
- * (positive sums) and `out` (signed negative). Internal transfers
- * (CASA↔CASA, CC payments) are filtered out — they would inflate both
+ * **net** returns per period `in`, `out` (signed negative) and their
+ * sum, `net`, from CASA/CC legs. Internal transfers (CASA↔CASA, CC
+ * payments) are left out but for their lines — they would inflate both
  * bars equally without changing net. Loan-account legs are excluded
  * (financed purchases surface as cash flow when the loan is paid).
  * Adjustments are excluded.

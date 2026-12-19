@@ -18,6 +18,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
+import type { CashFlowDimension } from "@fin/schemas";
+
 import {
   seedAccount,
   seedAccountGroup,
@@ -326,7 +328,7 @@ describe("runCashFlow — outTop (3-bucket monthly)", () => {
       lines: [{ categoryId: salaryCat, amount: usd(5000) }],
     });
 
-    // Adjustment — shouldn't appear (excludeAdjustments filter).
+    // Adjustment — shouldn't appear (no lines, and not a transfer).
     await seedTransaction({
       workspaceId,
       userId,
@@ -358,6 +360,96 @@ describe("runCashFlow — outTop (3-bucket monthly)", () => {
     );
 
     assert.equal(res.buckets.length, 0, "nothing to report");
+  });
+});
+
+describe("runCashFlow — outLoans", () => {
+  beforeEach(truncateAll);
+
+  it("reports each loan's principal, or one loan's alone with loanId", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const car = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Car loan",
+      type: "loan",
+    });
+    const mortgage = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Mortgage",
+      type: "loan",
+    });
+    const interest = await seedCategory(workspaceId, "Interest", "expense");
+
+    // March: $300 to the car loan, $40 of it interest, and $1000 to the
+    // mortgage. April: $300 to the car loan.
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-05",
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(300) },
+        { accountId: car, amount: usd(260) },
+      ],
+      lines: [{ categoryId: interest, amount: usd(40) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-10",
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(1000) },
+        { accountId: mortgage, amount: usd(1000) },
+      ],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-04-05",
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(300) },
+        { accountId: car, amount: usd(300) },
+      ],
+    });
+
+    const run = (loanId?: string) =>
+      runCashFlow(
+        {
+          granularity: "monthly",
+          currency: "USD",
+          dimension: "outLoans",
+          loanId,
+          ...WINDOW,
+        },
+        workspaceId,
+      );
+
+    const all = await run();
+    assert.deepEqual(all.items, [
+      { id: car, name: "Car loan" },
+      { id: mortgage, name: "Mortgage" },
+    ]);
+    assert.deepEqual(all.buckets, [
+      { period: "2026-03", [car]: 260, [mortgage]: 1000 },
+      { period: "2026-04", [car]: 300 },
+    ]);
+    const carOnly = await run(car);
+    assert.deepEqual(carOnly.items, [{ id: car, name: "Car loan" }]);
+    assert.deepEqual(carOnly.buckets, [
+      { period: "2026-03", [car]: 260 },
+      { period: "2026-04", [car]: 300 },
+    ]);
   });
 });
 
@@ -546,6 +638,89 @@ describe("runCashFlow — outExpenses by category", () => {
 
     const march = res.buckets.find((b) => b.period.startsWith("2026-03"))!;
     assert.equal(march[interest], 10, "interest line under Interest category");
+  });
+});
+
+// The web form only puts lines on a loan payment; these come through
+// the API. Lines on a transfer between everyday accounts used to count
+// twice in outExpenses and not at all in net.
+describe("runCashFlow — a transfer's lines", () => {
+  beforeEach(truncateAll);
+
+  it("counts them once, through the leg that sent the money", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const savings = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Savings",
+      type: "checking_savings",
+    });
+    const loan = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Personal loan",
+      type: "loan",
+    });
+    const fees = await seedCategory(workspaceId, "Fees", "expense");
+
+    // $100 from checking to savings less a $5 wire fee: savings gets
+    // $95, so the fee is what the everyday accounts lost.
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-10",
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(100) },
+        { accountId: savings, amount: usd(95) },
+      ],
+      lines: [{ categoryId: fees, amount: usd(5) }],
+    });
+    // $1000 from a loan less a $50 origination fee: checking gets $950.
+    // The fee was added to the loan, so it counts as the loan is paid.
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-20",
+      type: "transfer",
+      legs: [
+        { accountId: loan, amount: -usd(1000) },
+        { accountId: checking, amount: usd(950) },
+      ],
+      lines: [{ categoryId: fees, amount: usd(50) }],
+    });
+
+    const run = (dimension: CashFlowDimension, categoryId?: string) =>
+      runCashFlow(
+        {
+          granularity: "monthly",
+          currency: "USD",
+          dimension,
+          categoryId,
+          ...WINDOW,
+        },
+        workspaceId,
+      );
+
+    assert.deepEqual((await run("outTop")).buckets, [
+      { period: "2026-03", expense: 5 },
+    ]);
+    assert.deepEqual((await run("outExpenses")).buckets, [
+      { period: "2026-03", [fees]: 5 },
+    ]);
+    assert.deepEqual((await run("outExpensesByCategory", fees)).buckets, [
+      { period: "2026-03", __none__: 5 },
+    ]);
+    assert.deepEqual((await run("net")).buckets, [
+      { period: "2026-03", in: 950, out: -5, net: 945 },
+    ]);
   });
 });
 

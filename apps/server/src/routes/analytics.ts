@@ -18,14 +18,14 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    * "Cash flow" chart data. Three directions, nine dimensions:
    *
    * **out**
-   *   - outTop: 3 synthetic stacks per period (expense / loan / bill).
-   *     Mutually exclusive (CASE order: bill > loan-transfer > expense).
-   *   - outExpenses: stacked by category.
+   *   - outTop: 3 stacks per period: expense, loan (the principal of
+   *     loan payments) and bill.
+   *   - outExpenses: the expense stack, by category.
    *   - outExpensesByCategory: one category's subcategory breakdown
    *     (requires `categoryId`). With `subcategoryId`, restricted to
    *     that one subcategory (single series).
-   *   - outLoans: per loan account. With `loanId`, restricted to one
-   *     loan (single series).
+   *   - outLoans: the loan stack, per loan account. With `loanId`,
+   *     restricted to one loan (single series).
    *   - outBills: stacked by bill type (utility / subscription /
    *     other).
    *   - outBillsByType: per-bill stacks within one bill type (requires
@@ -39,21 +39,16 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *     restricted to that one subcategory (single series).
    *
    * **net**
-   *   - net: one signed value per period (sum of all CASA/CC leg
-   *     amounts) → single series feeding Mantine `AreaChart` in split
-   *     mode (positive teal, negative red). Internal transfers
-   *     (CASA↔CASA, CC payments) cancel because both legs land on
-   *     CASA/CC. Loan-account legs are excluded — financed purchases
-   *     don't move cash today; their cash impact surfaces later as
-   *     loan payments via the `out` direction.
+   *   - net: per period, `in`, `out` (signed negative) and their sum,
+   *     `net`.
    *
-   * Excluded from every dimension: adjustments. The `out` direction
-   * additionally excludes CASA→CASA transfers, CC payments, and
-   * loan-account expenses (handled by the bucket CASE).
-   *
-   * Sums use the negative leg for outTop / outLoans / outBills* (cash
-   * leaving the source). Drill modes sum line amounts directly so the
-   * per-category breakdown is correct for split-line transactions.
+   * Out and net read one list of entries, `cashFlowEntries` in
+   * lib/analytics.ts: the lines and loan payments and disbursements
+   * that move money on checking/savings and credit-card accounts. So
+   * neither counts adjustments, transfers between those accounts
+   * beyond their lines (a CC payment has none), or loan-account
+   * expenses: financed purchases don't move cash today, and surface as
+   * loan payments. In reads income lines on any account.
    */
   app.get("/cash-flow", async (req, reply): Promise<AnalyticsChartResponse> => {
     const params = cashFlowQuery.parse(req.query);
