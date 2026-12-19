@@ -69,3 +69,13 @@ export const theme = createTheme({
     }),
   },
 });
+
+/**
+ * One width for the selects on the Charts page: the category, tag and
+ * account-group filters, Drill into, Currency and Budget history. Left
+ * alone, each sizes itself (a Select to the browser's default input
+ * width, a filter to its summary), so they don't line up where they
+ * stack, as on a phone. 240px leaves room for the longest filter
+ * summary, "No subcategories selected".
+ */
+export const CHART_SELECT_WIDTH = 240;
