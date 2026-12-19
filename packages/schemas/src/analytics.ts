@@ -121,8 +121,9 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  *   loan into an everyday account.
  *
  * `outCategories` and `inTop` return exactly these items, so with
- * every item counted they add up to `net`'s bars. `outTop` splits the
- * same out into bill, loan and expense.
+ * every item counted they add up to `net`'s bars; the Cash flow pace
+ * chart's category filter relies on that. `outTop` splits the same out
+ * into bill, loan and expense.
  *
  * Counted nowhere: the rest of a transfer between everyday accounts (a
  * card payment has no lines: card purchases count when they're made),

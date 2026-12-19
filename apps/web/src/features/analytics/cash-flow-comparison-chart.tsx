@@ -9,21 +9,23 @@ import { getCashFlow } from "@/lib/endpoints";
 import { oneOf, usePersistedState } from "@/lib/use-persisted-state";
 
 import type { Granularity } from "@fin/schemas";
-import type { AnalyticsChartResponse } from "@fin/schemas";
 import { LineChart, type LineChartSeries } from "@mantine/charts";
 import { Card, Group, SegmentedControl, Stack } from "@mantine/core";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { CategoryFilter } from "./category-filter";
 import { POINT_LABEL_MARGIN_RIGHT } from "./chart-config";
 import { ChartTitle } from "./chart-title";
 import {
+  comparisonItems,
   comparisonPeriods,
+  comparisonRows,
   dayOfPeriod,
   monthOfPeriod,
-  type Period,
 } from "./period-comparison";
 import { useAccountGroupFilter } from "./use-account-group-filter";
+import { useCategoryFilter } from "./use-category-filter";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 import { useTouchAwareTooltip } from "./use-touch-aware-tooltip";
 
@@ -55,6 +57,12 @@ const CURRENT_COLOR = "blue";
  * chart width. The current (in-progress) period stops at today —
  * the line ends honestly rather than implying a flat plateau into
  * the future. No day-count normalization.
+ *
+ * Each line is the running total of the items its category filter
+ * leaves checked. The items come from `outCategories` or `inTop`: the
+ * categories, plus (Loan principal) on Out and (Loan disbursements) on
+ * In. With all of them checked, the lines are net's Cash out or Cash
+ * in; see `cashFlowQuery` in @fin/schemas.
  */
 export function CashFlowComparisonChart({
   granularity,
@@ -82,6 +90,12 @@ export function CashFlowComparisonChart({
     pending,
   } = useAccountGroupFilter("fin:charts.cash-flow-comparison.groupIds");
 
+  // Out and In list different items, so each keeps its own filter.
+  const { hiddenItemIds, setHiddenItemIds } = useCategoryFilter(
+    "fin:charts.cash-flow-comparison.hiddenByLevel",
+    direction,
+  );
+
   // Recompute period ranges only when the granularity changes (today
   // shifts at midnight; a stale "today" for the lifetime of a tab is
   // acceptable for this chart).
@@ -94,6 +108,7 @@ export function CashFlowComparisonChart({
   const bucketGranularity = granularity === "yearly" ? "monthly" : "daily";
   const bucketIndex = granularity === "yearly" ? monthOfPeriod : dayOfPeriod;
 
+  const dimension = direction === "out" ? "outCategories" : "inTop";
   const queries = useQueries({
     queries: periods.map((p) => ({
       queryKey: [
@@ -104,6 +119,7 @@ export function CashFlowComparisonChart({
         currency,
         accountGroupIds,
         bucketGranularity,
+        dimension,
       ],
       queryFn: () =>
         getCashFlow({
@@ -111,7 +127,7 @@ export function CashFlowComparisonChart({
           start: p.start,
           end: p.end,
           currency,
-          dimension: "net",
+          dimension,
           ...(accountGroupIds && { accountGroupIds }),
         }),
       enabled: !!currency && periods.length > 0 && !filterIsEmpty && !pending,
@@ -121,13 +137,22 @@ export function CashFlowComparisonChart({
   const isLoading = pending || queries.some((q) => q.isLoading);
   const firstError = loadError(...queries);
 
+  // What the category filter lists: every item in the periods shown.
+  const items = comparisonItems(queries.map((q) => q.data));
+
   // Build the merged chart rows: { day: 1, "This month": 50, "Last month": 30, ... }.
-  // Per period, sum the chosen direction's bucketed values cumulatively
-  // and key by bucket-of-period. Out is flipped to positive to match the
-  // CashFlowChart convention (out is shown as a positive magnitude).
+  // Per period, sum the checked items' bucketed values cumulatively
+  // and key by bucket-of-period. Both directions come as positive
+  // magnitudes, matching CashFlowChart's Out.
   const data = useMemo(
-    () => buildChartRows(periods, queries, direction, bucketIndex),
-    [periods, queries, direction, bucketIndex],
+    () =>
+      comparisonRows(
+        periods,
+        queries.map((q) => q.data),
+        hiddenItemIds,
+        bucketIndex,
+      ),
+    [periods, queries, hiddenItemIds, bucketIndex],
   );
 
   // Only render series that actually have data in at least one row.
@@ -166,7 +191,10 @@ export function CashFlowComparisonChart({
             week; monthly vs. last month and same month last year; yearly vs. last year. Daily is
             not applicable. X-axis is bucket-of-period so lines align — day-of-period for weekly /
             monthly (day 15 of this month vs. day 15 of last month), month-of-year for yearly
-            (1–12); months of different lengths draw lines of different lengths."
+            (1–12); months of different lengths draw lines of different lengths. Filter by
+            category to narrow it down. Besides the categories, Out lists (Loan principal), the
+            part of loan payments that pays down the debt, and In lists (Loan disbursements),
+            money moved in from a loan account."
             title="Cash flow pace"
           />
           <Group>
@@ -174,6 +202,11 @@ export function CashFlowComparisonChart({
               data={DIRECTION_OPTIONS}
               value={direction}
               onChange={(v) => setDirection(v as Direction)}
+            />
+            <CategoryFilter
+              hiddenIds={hiddenItemIds}
+              items={items}
+              onHiddenIdsChange={setHiddenItemIds}
             />
             {groups.length > 0 && (
               <MultiSelectChecklist
@@ -230,74 +263,4 @@ export function CashFlowComparisonChart({
       </Stack>
     </Card>
   );
-}
-
-type Row = Record<string, number> & { day: number };
-
-/**
- * Reshape parallel daily-cashflow responses into one row per
- * day-of-period across all periods. Each period contributes a
- * cumulative-sum series keyed by its label.
- *
- * Each period's line is drawn from day 1 to the global maxDay across
- * all periods. Days with no transactions inherit the prior day's
- * running total (line stays continuous); days past a period's last
- * bucket also inherit it (line extends flat so the visual comparison
- * lasts the full width of the chart).
- */
-function buildChartRows(
-  periods: Period[],
-  queries: { data?: AnalyticsChartResponse | undefined }[],
-  direction: Direction,
-  bucketIndex: (bucketLabel: string, periodStart: string) => number,
-): Row[] {
-  // First pass: per-period bucketed deltas + each period's extent. The
-  // extent is the bucket index the line should draw up to:
-  //   - Current (in-progress): today's bucket-of-period, regardless of
-  //     whether there's actually data through today. A spend-free
-  //     Friday should still see the line extend out to Friday at the
-  //     prior running total, not stop at Thursday.
-  //   - Prior (closed): the last bucket with data — the period's full
-  //     real span (e.g., 30 or 31 for a calendar month, 12 for a year).
-  const deltas = periods.map((period, i) => {
-    const buckets = queries[i]?.data?.buckets ?? [];
-    const dailyDelta = new Map<number, number>();
-    let lastBucketDay = 0;
-    for (const b of buckets) {
-      const day = bucketIndex(String(b.period), period.start);
-      if (day < 1) continue;
-      // Out's server values are negative; flip to positive for display.
-      const raw = (b[direction] as number | undefined) ?? 0;
-      const delta = direction === "out" ? -raw : raw;
-      dailyDelta.set(day, (dailyDelta.get(day) ?? 0) + delta);
-      if (day > lastBucketDay) lastBucketDay = day;
-    }
-    const extent = period.isCurrent
-      ? bucketIndex(period.end, period.start)
-      : lastBucketDay;
-    return { period, dailyDelta, extent };
-  });
-
-  const maxDay = deltas.reduce((m, d) => Math.max(m, d.extent), 0);
-  if (maxDay === 0) return [];
-
-  // Second pass: walk every day for each period. Prior (closed) periods
-  // run to `maxDay` and inherit their last running total past their
-  // own last bucket — line extends flat to the chart's right edge so
-  // the visual comparison spans the full width. The *current*
-  // (in-progress) period stops at today so the line ends honestly
-  // rather than implying a flat plateau into the future.
-  const rows: Row[] = Array.from({ length: maxDay }, (_, i) => ({
-    day: i + 1,
-  }));
-  for (const { period, dailyDelta, extent } of deltas) {
-    if (extent === 0) continue;
-    const stop = period.isCurrent ? extent : maxDay;
-    let running = 0;
-    for (let day = 1; day <= stop; day++) {
-      running += dailyDelta.get(day) ?? 0;
-      rows[day - 1]![period.label] = running;
-    }
-  }
-  return rows;
 }
