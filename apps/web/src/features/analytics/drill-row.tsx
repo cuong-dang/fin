@@ -11,11 +11,14 @@ import { type DrillOption, DrillPicker } from "./drill-picker";
  * gap above the chart.
  */
 export function DrillRow({
+  rootLabel,
   labels,
   options,
   onPick,
   onPopTo,
 }: {
+  /** The top level's name, such as Expense or Out: the first crumb. */
+  rootLabel: string;
   /** One label per drilled level; empty at the top. */
   labels: string[];
   options: DrillOption[];
@@ -26,7 +29,11 @@ export function DrillRow({
   if (labels.length === 0 && options.length === 0) return null;
   return (
     <Group>
-      <DrillBreadcrumb labels={labels} onPopTo={onPopTo} />
+      <DrillBreadcrumb
+        labels={labels}
+        rootLabel={rootLabel}
+        onPopTo={onPopTo}
+      />
       <DrillPicker options={options} onPick={onPick} />
     </Group>
   );

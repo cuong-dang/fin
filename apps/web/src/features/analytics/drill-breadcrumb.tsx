@@ -2,46 +2,43 @@ import { Breadcrumbs, Button, Text } from "@mantine/core";
 
 /**
  * Drill-state breadcrumb, shown once drilled; at the top level there's
- * nothing to show, so it renders nothing. The first crumb, "All", goes
- * back to the top; the last is plain text marking the current position.
- * All others are clickable buttons that pop the drill back to that
- * depth. The caller computes the label sequence — this component is
- * state-shape agnostic.
+ * nothing to show, so it renders nothing. The first crumb names the top
+ * level, such as Expense or Out, then comes one per drilled level. Each
+ * crumb is a button that pops the drill back to its depth, except the
+ * last: plain text marking the current position. The caller computes
+ * the labels — this component is state-shape agnostic.
  */
 export function DrillBreadcrumb({
+  rootLabel,
   labels,
   onPopTo,
 }: {
+  rootLabel: string;
   labels: string[];
   /** depth=0 resets drill; depth=N keeps the first N segments. */
   onPopTo: (depth: number) => void;
 }) {
   if (labels.length === 0) return null;
+  // Crumb N is depth N: the top level, then each drilled level.
+  const crumbs = [rootLabel, ...labels];
   return (
     <Breadcrumbs separator="›" separatorMargin="xs">
-      <Button size="compact-sm" variant="subtle" onClick={() => onPopTo(0)}>
-        All
-      </Button>
-      {labels.map((label, i) => {
-        const last = i === labels.length - 1;
-        if (last) {
-          return (
-            <Text key={i} fw={500}>
-              {label}
-            </Text>
-          );
-        }
-        return (
+      {crumbs.map((label, depth) =>
+        depth === labels.length ? (
+          <Text key={depth} fw={500}>
+            {label}
+          </Text>
+        ) : (
           <Button
-            key={i}
+            key={depth}
             size="compact-sm"
             variant="subtle"
-            onClick={() => onPopTo(i + 1)}
+            onClick={() => onPopTo(depth)}
           >
             {label}
           </Button>
-        );
-      })}
+        ),
+      )}
     </Breadcrumbs>
   );
 }
