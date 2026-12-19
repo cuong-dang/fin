@@ -8,6 +8,7 @@ import {
 import { Group, SegmentedControl } from "@mantine/core";
 import type { ReactNode } from "react";
 
+import { CategoryFilter } from "./category-filter";
 import {
   type CategoryTagState,
   DIRECTION_LABEL,
@@ -36,7 +37,6 @@ export function CategoryTagHeader({
   /** The chart's items at the current level, hidden ones included. */
   items: ChartItem[];
 }) {
-  const keys = items.map((item) => item.id);
   const drilled = state.drill.length > 0;
   const drillable = drillableItems(state.drill, items);
 
@@ -52,24 +52,11 @@ export function CategoryTagHeader({
               state.onDirectionChange(v as CategoryChartDirection)
             }
           />
-          {/* The state keeps what's hidden; the checklist works with
-              what's shown. A change covers only the items listed, so
-              ones hidden earlier that have nothing in this window
-              stay hidden. */}
-          <MultiSelectChecklist
-            ariaLabel={drilled ? "Subcategories" : "Categories"}
-            noun={drilled ? "subcategories" : "categories"}
-            options={items.map((item) => ({
-              value: item.id,
-              label: item.name,
-            }))}
-            value={keys.filter((k) => !state.hiddenItemIds.includes(k))}
-            onChange={(shown) =>
-              state.setHiddenItemIds([
-                ...state.hiddenItemIds.filter((k) => !keys.includes(k)),
-                ...keys.filter((k) => !shown.includes(k)),
-              ])
-            }
+          <CategoryFilter
+            hiddenIds={state.hiddenItemIds}
+            items={items}
+            subcategories={drilled}
+            onHiddenIdsChange={state.setHiddenItemIds}
           />
           <MultiSelectChecklist
             ariaLabel="Tags"

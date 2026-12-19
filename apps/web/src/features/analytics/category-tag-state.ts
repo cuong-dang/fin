@@ -5,7 +5,6 @@ import {
 } from "@/lib/endpoints";
 import {
   isStringArray,
-  isStringArrayRecord,
   oneOf,
   usePersistedState,
 } from "@/lib/use-persisted-state";
@@ -21,6 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { type DrillSeg, resolveDrill } from "./category-tag-drill";
+import { useCategoryFilter } from "./use-category-filter";
 import { useListFilter } from "./use-list-filter";
 
 export const DIRECTION_LABEL: Record<CategoryChartDirection, string> = {
@@ -40,10 +40,6 @@ export const DIRECTION_OPTIONS: {
 function isDrillPath(v: unknown): v is string[] {
   return isStringArray(v) && v.length <= 2;
 }
-
-// A level with nothing hidden. One shared empty list, so the hidden
-// list keeps its identity across renders.
-const NOTHING_HIDDEN: readonly string[] = [];
 
 /**
  * Toolbar + drill state shared by the two "By category & tag" charts
@@ -83,23 +79,15 @@ export function useCategoryTagState(persistPrefix: string) {
     [drillPath, categoriesQ.data, direction],
   );
 
-  // The category filter, remembered per level: the ids of the items
-  // hidden at each one. A level is the direction plus the drill path,
+  // The category filter. A level is the direction plus the drill path,
   // so each direction's top level and each drilled category keep their
   // own list, and categories hidden at the top stay hidden after
-  // drilling in and back out. It keeps what's hidden rather than
-  // what's shown because its list follows the data: a category that
-  // turns up later, say next month, starts out shown.
-  const [hiddenByLevel, setHiddenByLevel] = usePersistedState<
-    Record<string, string[]>
-  >(`${persistPrefix}.hiddenByLevel`, {}, isStringArrayRecord);
+  // drilling in and back out.
   const level = [direction, ...drill.map((s) => s.id)].join("/");
-  const hiddenItemIds = hiddenByLevel[level] ?? NOTHING_HIDDEN;
-  const setHiddenItemIds = (ids: string[]) =>
-    setHiddenByLevel((prev) => {
-      const { [level]: _, ...rest } = prev;
-      return ids.length > 0 ? { ...rest, [level]: ids } : rest;
-    });
+  const { hiddenItemIds, setHiddenItemIds } = useCategoryFilter(
+    `${persistPrefix}.hiddenByLevel`,
+    level,
+  );
 
   const drillInto = (seg: DrillSeg) =>
     setDrillPath([...drill.map((s) => s.id), seg.id]);
