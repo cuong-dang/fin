@@ -121,6 +121,11 @@ export const deleteTransaction = (id: string) =>
 
 export const listCategories = () => api<CategoryWithSubs[]>("/api/categories");
 
+/** Deleted categories and subcategories too. Their lines still count
+ * in the charts. */
+export const listCategoriesWithDeleted = () =>
+  api<CategoryWithSubs[]>("/api/categories?includeDeleted=true");
+
 export const createCategory = (body: CreateCategoryBody) =>
   api<CategoryWithSubs>("/api/categories", { method: "POST", json: body });
 

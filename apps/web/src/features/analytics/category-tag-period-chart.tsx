@@ -4,24 +4,20 @@ import {
   loadError,
   Loading,
 } from "@/components/load-state";
-import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 
-import type { CategoryChartDirection, Granularity } from "@fin/schemas";
+import type { Granularity } from "@fin/schemas";
 import { BarChart, ChartTooltip } from "@mantine/charts";
-import { Card, Group, SegmentedControl, Stack, Text } from "@mantine/core";
+import { Card, Stack, Text } from "@mantine/core";
 import { useMemo } from "react";
 import type { TooltipContentProps } from "recharts";
 
+import { CategoryTagHeader } from "./category-tag-header";
 import {
-  DIRECTION_OPTIONS,
-  drillableItems,
-  UNTAGGED,
+  itemKey,
   useCategoryTagQuery,
   useCategoryTagState,
 } from "./category-tag-state";
 import { ChartTitle } from "./chart-title";
-import { DrillBreadcrumb } from "./drill-breadcrumb";
-import { DrillPicker } from "./drill-picker";
 import { PALETTE } from "./palette";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 import { useTouchAwareTooltip } from "./use-touch-aware-tooltip";
@@ -88,8 +84,8 @@ function formatRangeDate(key: string): string {
  * week / this month / this year, per the page granularity — the
  * caller passes `currentPeriodRange`), ranked largest-first. The
  * ranked-totals answer to the trend chart's per-period stacks: same
- * endpoint (buckets summed client-side), same direction / tag / drill
- * controls, independently persisted.
+ * endpoint (buckets summed client-side), same controls
+ * (CategoryTagHeader), independently persisted.
  *
  * Palette colors are assigned by rank, matching SortedBarChart's
  * convention — when both charts show the same filters, a category
@@ -118,15 +114,15 @@ export function CategoryTagPeriodChart({
     resetKey,
   } = useTouchAwareTooltip();
 
-  // Sum each item across the window's buckets, rank descending, and
-  // assign palette colors by rank. Bucket keys are item ids; the
-  // synthetic "Other" item is keyed by the server's "__none__"
-  // sentinel (see the server's shapeResponse).
+  // Sum each item the category filter leaves shown across the window's
+  // buckets, rank descending, and assign palette colors by rank.
   const rows = useMemo<PeriodRow[]>(() => {
-    const items = q.data?.items ?? [];
+    const items = (q.data?.items ?? []).filter(
+      (item) => !state.hiddenItemIds.includes(itemKey(item)),
+    );
     const buckets = q.data?.buckets ?? [];
     const totals = items.map((item) => {
-      const key = item.id ?? "__other__";
+      const key = itemKey(item);
       let value = 0;
       for (const bucket of buckets) {
         const v = bucket[key];
@@ -140,7 +136,7 @@ export function CategoryTagPeriodChart({
       ...t,
       color: PALETTE[i % PALETTE.length]!,
     }));
-  }, [q.data]);
+  }, [q.data, state.hiddenItemIds]);
 
   // Left gutter sized to the longest (post-truncation) label —
   // recharts' 60px default clips real category names.
@@ -151,8 +147,6 @@ export function CategoryTagPeriodChart({
     );
     return Math.max(70, Math.round(longest * 6.5) + 14);
   }, [rows]);
-
-  const drillable = drillableItems(state.drill, q.data?.items ?? []);
 
   // Recharts colors tooltip entries from the series fill — one color
   // for all rows. Remap each entry to its row's color so the swatch
@@ -177,52 +171,24 @@ export function CategoryTagPeriodChart({
   return (
     <Card>
       <Stack>
-        <Group justify="space-between">
-          <Stack gap={0}>
-            <ChartTitle
-              info="Where your money went (or came from) this period so far — the current day, week, month, or year per the granularity toggle. One total per category, largest first, including big-ticket items financed by loans, counted on the day you bought them. Filter by a tag to narrow further. Useful for: what has this month actually cost, and what dominated it?"
-              title="By category & tag (period)"
-            />
-            <Text c="dimmed">
-              {start === end
-                ? formatRangeDate(start)
-                : `${formatRangeDate(start)} – ${formatRangeDate(end)}`}
-            </Text>
-          </Stack>
-          <Group>
-            <SegmentedControl
-              data={DIRECTION_OPTIONS}
-              value={state.direction}
-              onChange={(v) =>
-                state.onDirectionChange(v as CategoryChartDirection)
-              }
-            />
-            <MultiSelectChecklist
-              allLabel="All tags"
-              ariaLabel="Tags"
-              options={[
-                { value: UNTAGGED, label: "Untagged" },
-                ...state.tags.map((t) => ({ value: t.id, label: t.name })),
-              ]}
-              value={state.selectedTagIds}
-              onChange={state.setSelectedTagIds}
-            />
-          </Group>
-        </Group>
-        <Group>
-          <DrillBreadcrumb
-            labels={state.drill.map((s) => s.label)}
-            onPopTo={(depth) => state.setDrill((d) => d.slice(0, depth))}
-          />
-          <DrillPicker
-            options={drillable.map((d) => ({ id: d.id, label: d.label }))}
-            onPick={(id) => {
-              const hit = drillable.find((d) => d.id === id);
-              if (hit) state.setDrill((curr) => [...curr, hit]);
-            }}
-          />
-        </Group>
-        {q.isLoading ? (
+        <CategoryTagHeader
+          items={q.data?.items ?? []}
+          state={state}
+          title={
+            <Stack gap={0}>
+              <ChartTitle
+                info="Where your money went (or came from) this period so far — the current day, week, month, or year per the granularity toggle. One total per category, largest first, including big-ticket items financed by loans, counted on the day you bought them. Filter by category or tag to narrow further. Useful for: what has this month actually cost, and what dominated it?"
+                title="By category & tag (period)"
+              />
+              <Text c="dimmed">
+                {start === end
+                  ? formatRangeDate(start)
+                  : `${formatRangeDate(start)} – ${formatRangeDate(end)}`}
+              </Text>
+            </Stack>
+          }
+        />
+        {q.isLoading || state.pending ? (
           <Loading />
         ) : error ? (
           <LoadError error={error} />

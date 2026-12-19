@@ -4,9 +4,10 @@ import {
   categoryTagQuery,
   netWorthQuery,
 } from "@fin/schemas";
+import { and, eq } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
 
-import { schema } from "../db/index.js";
+import { db, schema } from "../db/index.js";
 import { runCashFlow, runCategoryTag, runNetWorth } from "../lib/analytics.js";
 import { findOwned } from "../lib/authz.js";
 
@@ -91,6 +92,10 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *   - `subcategoryId` set (with `categoryId`): leaf — a single
    *     series for that one subcategory.
    *
+   * Deleted categories and subcategories count like any other: they're
+   * soft-deleted, so their lines remain, and the chart shows them and
+   * drills into them.
+   *
    * Optional `tagId` filter: a UUID restricts to lines tagged with
    * that tag; the literal `"__none__"` restricts to untagged lines.
    *
@@ -103,12 +108,21 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
       const params = categoryTagQuery.parse(req.query);
 
       if (params.categoryId) {
-        const cat = await findOwned(
-          schema.categories,
-          params.categoryId,
-          req.auth.workspaceId,
-        );
-        if (!cat || cat.kind !== params.direction) {
+        // Not `findOwned`, which skips deleted rows: a deleted category
+        // can be drilled into too (see above).
+        const [cat] = await db
+          .select({ kind: schema.categories.kind })
+          .from(schema.categories)
+          .where(
+            and(
+              eq(schema.categories.id, params.categoryId),
+              eq(schema.categories.workspaceId, req.auth.workspaceId),
+            ),
+          );
+        if (!cat) {
+          return reply.code(400).send({ error: "Category not found" });
+        }
+        if (cat.kind !== params.direction) {
           return reply.code(400).send({
             error: `Category must be ${params.direction}-kind`,
           });

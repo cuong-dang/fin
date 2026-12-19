@@ -4,30 +4,26 @@ import {
   loadError,
   Loading,
 } from "@/components/load-state";
-import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 
-import type { CategoryChartDirection, Granularity } from "@fin/schemas";
-import { Card, Group, SegmentedControl, Stack } from "@mantine/core";
+import type { Granularity } from "@fin/schemas";
+import { Card, Stack } from "@mantine/core";
 
+import { CategoryTagHeader } from "./category-tag-header";
 import {
-  DIRECTION_OPTIONS,
-  drillableItems,
-  UNTAGGED,
+  itemKey,
   useCategoryTagQuery,
   useCategoryTagState,
 } from "./category-tag-state";
 import { ChartTitle } from "./chart-title";
-import { DrillBreadcrumb } from "./drill-breadcrumb";
-import { DrillPicker } from "./drill-picker";
 import { SortedBarChart } from "./sorted-bar-chart";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 
 /**
  * "By category & tag (trend)" chart — per-period stacks across the
  * window. Mirrors the cash-flow chart's shape (toolbar + breadcrumb +
- * picker over a SortedBarChart). Filter/drill state and the data
- * query are shared with the period variant via category-tag-state;
- * this instance persists under its own key prefix.
+ * picker over a SortedBarChart). The controls (CategoryTagHeader),
+ * filter/drill state and the data query are shared with the period
+ * variant; this instance persists under its own key prefix.
  *
  * Unlike cash-flow's `out` direction, this chart counts every
  * expense/income line wherever it originates, including loan-account
@@ -54,68 +50,34 @@ export function CategoryTagChart({
   const items = q.data?.items ?? [];
   const buckets = q.data?.buckets ?? [];
 
-  // Null ids ("Other" synthetic bucket — lines with no subcategory in
-  // drill mode) get a sentinel so the row stays addressable.
-  // SortedBarChart re-orders the series for stacking and assigns
-  // palette colors by rank; we just need each entry to have a stable
-  // name/label.
-  const series = items.map((item) => ({
-    name: String(item.id ?? "__other__"),
-    label: item.name,
-  }));
+  // The items the category filter leaves shown. SortedBarChart
+  // re-orders them for stacking and assigns palette colors by rank.
+  const series = items
+    .filter((item) => !state.hiddenItemIds.includes(itemKey(item)))
+    .map((item) => ({ name: itemKey(item), label: item.name }));
 
   const fmt = useCurrencyFormatters(currency);
-
-  const drillable = drillableItems(state.drill, items);
 
   const error = loadError(q);
 
   return (
     <Card>
       <Stack>
-        <Group justify="space-between">
-          <ChartTitle
-            info="Where your money goes (or comes from), broken down by category — including big-ticket items financed by loans, counted on the day you bought them. Filter by a tag to narrow further. Useful for: what am I actually spending on? Is any category creeping up?"
-            title="By category & tag (trend)"
-          />
-          <Group>
-            <SegmentedControl
-              data={DIRECTION_OPTIONS}
-              value={state.direction}
-              onChange={(v) =>
-                state.onDirectionChange(v as CategoryChartDirection)
-              }
+        <CategoryTagHeader
+          items={items}
+          state={state}
+          title={
+            <ChartTitle
+              info="Where your money goes (or comes from), broken down by category — including big-ticket items financed by loans, counted on the day you bought them. Filter by category or tag to narrow further. Useful for: what am I actually spending on? Is any category creeping up?"
+              title="By category & tag (trend)"
             />
-            <MultiSelectChecklist
-              allLabel="All tags"
-              ariaLabel="Tags"
-              options={[
-                { value: UNTAGGED, label: "Untagged" },
-                ...state.tags.map((t) => ({ value: t.id, label: t.name })),
-              ]}
-              value={state.selectedTagIds}
-              onChange={state.setSelectedTagIds}
-            />
-          </Group>
-        </Group>
-        <Group>
-          <DrillBreadcrumb
-            labels={state.drill.map((s) => s.label)}
-            onPopTo={(depth) => state.setDrill((d) => d.slice(0, depth))}
-          />
-          <DrillPicker
-            options={drillable.map((d) => ({ id: d.id, label: d.label }))}
-            onPick={(id) => {
-              const hit = drillable.find((d) => d.id === id);
-              if (hit) state.setDrill((curr) => [...curr, hit]);
-            }}
-          />
-        </Group>
-        {q.isLoading ? (
+          }
+        />
+        {q.isLoading || state.pending ? (
           <Loading />
         ) : error ? (
           <LoadError error={error} />
-        ) : buckets.length === 0 ? (
+        ) : series.length === 0 ? (
           <EmptyState>No data for this view.</EmptyState>
         ) : (
           <SortedBarChart

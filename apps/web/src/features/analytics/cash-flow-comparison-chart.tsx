@@ -79,6 +79,7 @@ export function CashFlowComparisonChart({
     setSelectedGroupIds,
     accountGroupIds,
     filterIsEmpty,
+    pending,
   } = useAccountGroupFilter("fin:charts.cash-flow-comparison.groupIds");
 
   // Recompute period ranges only when the granularity changes (today
@@ -113,11 +114,11 @@ export function CashFlowComparisonChart({
           dimension: "net",
           ...(accountGroupIds && { accountGroupIds }),
         }),
-      enabled: !!currency && periods.length > 0 && !filterIsEmpty,
+      enabled: !!currency && periods.length > 0 && !filterIsEmpty && !pending,
     })),
   });
 
-  const isLoading = queries.some((q) => q.isLoading);
+  const isLoading = pending || queries.some((q) => q.isLoading);
   const firstError = loadError(...queries);
 
   // Build the merged chart rows: { day: 1, "This month": 50, "Last month": 30, ... }.
@@ -176,8 +177,8 @@ export function CashFlowComparisonChart({
             />
             {groups.length > 0 && (
               <MultiSelectChecklist
-                allLabel="All groups"
                 ariaLabel="Account groups"
+                noun="groups"
                 options={groups.map((g) => ({ value: g.id, label: g.name }))}
                 value={selectedGroupIds}
                 onChange={setSelectedGroupIds}

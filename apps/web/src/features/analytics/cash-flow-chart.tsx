@@ -73,6 +73,7 @@ export function CashFlowChart({
     setSelectedGroupIds,
     accountGroupIds,
     filterIsEmpty,
+    pending,
   } = useAccountGroupFilter("fin:charts.cash-flow.groupIds");
 
   const query = useMemo(
@@ -90,7 +91,7 @@ export function CashFlowChart({
   const q = useQuery({
     queryKey: ["cash-flow", query],
     queryFn: () => getCashFlow(query),
-    enabled: !!currency && !filterIsEmpty,
+    enabled: !!currency && !filterIsEmpty && !pending,
   });
 
   const items = q.data?.items ?? [];
@@ -138,8 +139,8 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
             />
             {groups.length > 0 && (
               <MultiSelectChecklist
-                allLabel="All groups"
                 ariaLabel="Account groups"
+                noun="groups"
                 options={groups.map((g) => ({ value: g.id, label: g.name }))}
                 value={selectedGroupIds}
                 onChange={setSelectedGroupIds}
@@ -193,7 +194,7 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
               );
             })()}
         </Group>
-        {q.isLoading ? (
+        {q.isLoading || pending ? (
           <Loading />
         ) : error ? (
           <LoadError error={error} />
