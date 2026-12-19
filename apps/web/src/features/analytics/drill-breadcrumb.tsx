@@ -1,11 +1,12 @@
 import { Breadcrumbs, Button, Text } from "@mantine/core";
 
 /**
- * Drill-state breadcrumb. The first crumb is always "All" (root for
- * the current view); the last crumb is plain text marking the current
- * position. All others are clickable buttons that pop the drill back
- * to that depth. The caller computes the label sequence — this
- * component is state-shape agnostic.
+ * Drill-state breadcrumb, shown once drilled; at the top level there's
+ * nothing to show, so it renders nothing. The first crumb, "All", goes
+ * back to the top; the last is plain text marking the current position.
+ * All others are clickable buttons that pop the drill back to that
+ * depth. The caller computes the label sequence — this component is
+ * state-shape agnostic.
  */
 export function DrillBreadcrumb({
   labels,
@@ -15,15 +16,12 @@ export function DrillBreadcrumb({
   /** depth=0 resets drill; depth=N keeps the first N segments. */
   onPopTo: (depth: number) => void;
 }) {
+  if (labels.length === 0) return null;
   return (
     <Breadcrumbs separator="›" separatorMargin="xs">
-      {labels.length === 0 ? (
-        <Text fw={500}>All</Text>
-      ) : (
-        <Button size="compact-sm" variant="subtle" onClick={() => onPopTo(0)}>
-          All
-        </Button>
-      )}
+      <Button size="compact-sm" variant="subtle" onClick={() => onPopTo(0)}>
+        All
+      </Button>
       {labels.map((label, i) => {
         const last = i === labels.length - 1;
         if (last) {

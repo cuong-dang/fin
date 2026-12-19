@@ -28,8 +28,7 @@ import {
 } from "./cash-flow-state";
 import { ChartTitle } from "./chart-title";
 import { DivergingNetChart } from "./diverging-net-chart";
-import { DrillBreadcrumb } from "./drill-breadcrumb";
-import { DrillPicker } from "./drill-picker";
+import { DrillRow } from "./drill-row";
 import { SortedBarChart } from "./sorted-bar-chart";
 import { useAccountGroupFilter } from "./use-account-group-filter";
 import { useCurrencyFormatters } from "./use-currency-formatters";
@@ -108,6 +107,26 @@ export function CashFlowChart({
     label: displayItemName(state, item),
   }));
 
+  // Pair each drillable item with the segment it produces; non-drillable
+  // items (null id, or item kind unrecognized at this level) drop out.
+  // A leaf, Net included, has nothing further to drill into.
+  const drillable = isLeaf(state)
+    ? []
+    : items
+        .map((item) => {
+          const seg = interpretItem(state, item);
+          if (!seg) return null;
+          return {
+            id: String(item.id),
+            label: displayItemName(state, item),
+            seg,
+          };
+        })
+        .filter(
+          (x): x is { id: string; label: string; seg: DrillSegment } =>
+            x !== null,
+        );
+
   const fmt = useCurrencyFormatters(currency);
 
   const error = loadError(q);
@@ -148,52 +167,23 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
             )}
           </Group>
         </Group>
-        <Group>
-          {state.direction !== "net" && (
-            <DrillBreadcrumb
-              labels={state.drill.map(crumbLabel)}
-              onPopTo={(depth) =>
-                setDrill(
-                  (d) => popToDepth({ direction, drill: d }, depth).drill,
-                )
-              }
-            />
-          )}
-          {!isLeaf(state) &&
-            (() => {
-              // Pair each drillable item with the segment it produces;
-              // non-drillable items (null id, or item kind unrecognized
-              // at this level) drop out.
-              const drillable = items
-                .map((item) => {
-                  const seg = interpretItem(state, item);
-                  if (!seg) return null;
-                  return {
-                    id: String(item.id),
-                    label: displayItemName(state, item),
-                    seg,
-                  };
-                })
-                .filter(
-                  (x): x is { id: string; label: string; seg: DrillSegment } =>
-                    x !== null,
-                );
-              return (
-                <DrillPicker
-                  options={drillable.map((d) => ({ id: d.id, label: d.label }))}
-                  onPick={(id) => {
-                    const hit = drillable.find((d) => d.id === id);
-                    if (hit) {
-                      setDrill(
-                        (d) =>
-                          appendSegment({ direction, drill: d }, hit.seg).drill,
-                      );
-                    }
-                  }}
-                />
+        {/* Net never has a drill: switching direction clears it, and
+            Net is a leaf, so there's nothing to pick. */}
+        <DrillRow
+          labels={state.drill.map(crumbLabel)}
+          options={drillable.map((d) => ({ id: d.id, label: d.label }))}
+          onPick={(id) => {
+            const hit = drillable.find((d) => d.id === id);
+            if (hit) {
+              setDrill(
+                (d) => appendSegment({ direction, drill: d }, hit.seg).drill,
               );
-            })()}
-        </Group>
+            }
+          }}
+          onPopTo={(depth) =>
+            setDrill((d) => popToDepth({ direction, drill: d }, depth).drill)
+          }
+        />
         {q.isLoading || pending ? (
           <Loading />
         ) : error ? (
