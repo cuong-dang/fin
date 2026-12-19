@@ -32,6 +32,8 @@ import {
   type ChartBucket,
   type ChartItem,
   type Granularity,
+  NO_SUBCATEGORY,
+  UNTAGGED,
 } from "@fin/schemas";
 import {
   aliasedTable,
@@ -113,6 +115,9 @@ function currencyDecimals(currency: string): number {
 
 type Row = {
   period: string;
+  // Null only if a query is wrong: money with nothing real to go under
+  // gets a made-up item, such as `NO_SUBCATEGORY`. `shapeResponse`
+  // checks.
   itemId: string | null;
   itemName: string | null;
   amountMinor: string;
@@ -125,6 +130,16 @@ type Row = {
 // `PgColumn` and `SQL<…>` instances.
 function inDateRange(start: string, end: string, col: SQLWrapper): SQL {
   return between(col as SQL<string>, start, end);
+}
+
+// A drill's item: the line's subcategory, or `NO_SUBCATEGORY` for
+// lines with none. The query left-joins `subcategories` on
+// `subcategoryId`.
+function subcategoryItem(subcategoryId: SQLWrapper) {
+  return {
+    itemId: sql<string>`COALESCE(${subcategoryId}::text, ${NO_SUBCATEGORY.id})`,
+    itemName: sql<string>`COALESCE(${schema.subcategories.name}, ${NO_SUBCATEGORY.name})`,
+  };
 }
 
 // ─── Refund-aware helpers ─────────────────────────────────────────────────
@@ -476,8 +491,7 @@ async function entriesBySubcategory(
   return db
     .select({
       period: periodExpr,
-      itemId: entry.subcategoryId,
-      itemName: schema.subcategories.name,
+      ...subcategoryItem(entry.subcategoryId),
       amountMinor: entriesTotal,
     })
     .from(entries)
@@ -526,10 +540,9 @@ async function handleIncome(
   const base = db
     .select({
       period: periodExpr,
-      itemId: drilling
-        ? schema.transactionLines.subcategoryId
-        : schema.categories.id,
-      itemName: drilling ? schema.subcategories.name : schema.categories.name,
+      ...(drilling
+        ? subcategoryItem(schema.transactionLines.subcategoryId)
+        : { itemId: schema.categories.id, itemName: schema.categories.name }),
       amountMinor: refundAwareLineSum,
     })
     .from(schema.transactionLines)
@@ -721,7 +734,7 @@ type CategoryTagCtx = {
   direction: "income" | "expense";
   categoryId?: string | undefined;
   subcategoryId?: string | undefined;
-  tagIds?: readonly (string | "__none__")[] | undefined;
+  tagIds?: readonly string[] | undefined;
 
   // derived
   drilling: boolean;
@@ -749,7 +762,7 @@ function buildCategoryTagCtx(
   // Multi-tag filter (OR / union):
   //   - undefined            → no filter
   //   - empty array          → match nothing (multi-select "empty = show none")
-  //   - includes "__none__"  → also include lines with no tags
+  //   - includes UNTAGGED.id → also include lines with no tags
   //   - includes UUIDs       → also include lines tagged with any of them
   const tagFilter = buildTagFilter(tagIds);
 
@@ -765,18 +778,18 @@ function buildCategoryTagCtx(
 }
 
 function buildTagFilter(
-  tagIds: readonly (string | "__none__")[] | undefined,
+  tagIds: readonly string[] | undefined,
 ): SQL | undefined {
   if (!tagIds) return undefined;
   if (tagIds.length === 0) return sql`false`;
-  const wantsUntagged = tagIds.includes("__none__");
-  const concrete = tagIds.filter((t): t is string => t !== "__none__");
+  const wantsUntagged = tagIds.includes(UNTAGGED.id);
+  const concrete = tagIds.filter((t) => t !== UNTAGGED.id);
   const untaggedClause = sql`NOT EXISTS (
     SELECT 1 FROM transaction_line_tags lt
     WHERE lt.line_id = ${schema.transactionLines.id}
   )`;
   if (concrete.length === 0) {
-    // Only "__none__" present.
+    // Only UNTAGGED.id present.
     return wantsUntagged ? untaggedClause : sql`false`;
   }
   const taggedClause = sql`EXISTS (
@@ -827,10 +840,9 @@ async function handleCategoryTag(ctx: CategoryTagCtx): Promise<Row[]> {
   const base = db
     .select({
       period: periodExpr,
-      itemId: drilling
-        ? schema.transactionLines.subcategoryId
-        : schema.categories.id,
-      itemName: drilling ? schema.subcategories.name : schema.categories.name,
+      ...(drilling
+        ? subcategoryItem(schema.transactionLines.subcategoryId)
+        : { itemId: schema.categories.id, itemName: schema.categories.name }),
       amountMinor: amountExpr,
     })
     .from(schema.transactionLines)
@@ -1102,8 +1114,7 @@ export async function runNetWorth(
  *
  * `itemOrder`, when provided, fixes the order of the `items` array
  * (filtered to ids actually present in the rows). Without it, items
- * are sorted alphabetically by name. Null ids ("Other"-style)
- * collapse to a single synthetic item.
+ * are sorted alphabetically by name.
  */
 function shapeResponse(
   rows: Row[],
@@ -1117,8 +1128,12 @@ function shapeResponse(
   const itemsById = new Map<string, string>();
 
   for (const r of rows) {
-    const id = r.itemId ?? "__none__";
-    const name = r.itemName ?? "Other";
+    const { itemId: id, itemName: name } = r;
+    if (id === null || name === null) {
+      throw new Error(
+        `Invariant: chart row for ${r.period} has no item ${id === null ? "id" : "name"}`,
+      );
+    }
     const amount = Number(r.amountMinor);
     itemsById.set(id, name);
 
@@ -1131,7 +1146,7 @@ function shapeResponse(
   }
 
   const items = options?.itemOrder
-    ? options.itemOrder.filter((i) => i.id !== null && itemsById.has(i.id))
+    ? options.itemOrder.filter((i) => itemsById.has(i.id))
     : [...itemsById.entries()]
         .map(([id, name]) => ({ id, name }))
         .sort((a, b) => a.name.localeCompare(b.name));

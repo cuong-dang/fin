@@ -1,6 +1,10 @@
 import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 
-import type { CategoryChartDirection, ChartItem } from "@fin/schemas";
+import {
+  type CategoryChartDirection,
+  type ChartItem,
+  UNTAGGED,
+} from "@fin/schemas";
 import { Group, SegmentedControl } from "@mantine/core";
 import type { ReactNode } from "react";
 
@@ -9,8 +13,6 @@ import {
   DIRECTION_LABEL,
   DIRECTION_OPTIONS,
   drillableItems,
-  itemKey,
-  UNTAGGED,
 } from "./category-tag-state";
 import { DrillRow } from "./drill-row";
 
@@ -22,7 +24,7 @@ import { DrillRow } from "./drill-row";
  *
  * The category filter lists the chart's own items at the current
  * level: categories at the top, then a category's subcategories (and
- * Other) once drilled into it.
+ * "(No subcategory)") once drilled into it.
  */
 export function CategoryTagHeader({
   title,
@@ -34,7 +36,7 @@ export function CategoryTagHeader({
   /** The chart's items at the current level, hidden ones included. */
   items: ChartItem[];
 }) {
-  const keys = items.map(itemKey);
+  const keys = items.map((item) => item.id);
   const drilled = state.drill.length > 0;
   const drillable = drillableItems(state.drill, items);
 
@@ -58,7 +60,7 @@ export function CategoryTagHeader({
             ariaLabel={drilled ? "Subcategories" : "Categories"}
             noun={drilled ? "subcategories" : "categories"}
             options={items.map((item) => ({
-              value: itemKey(item),
+              value: item.id,
               label: item.name,
             }))}
             value={keys.filter((k) => !state.hiddenItemIds.includes(k))}
@@ -73,7 +75,7 @@ export function CategoryTagHeader({
             ariaLabel="Tags"
             noun="tags"
             options={[
-              { value: UNTAGGED, label: "Untagged" },
+              { value: UNTAGGED.id, label: UNTAGGED.name },
               ...state.tags.map((t) => ({ value: t.id, label: t.name })),
             ]}
             value={state.selectedTagIds}

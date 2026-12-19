@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
-import type { CashFlowDimension } from "@fin/schemas";
+import { type CashFlowDimension, NO_SUBCATEGORY } from "@fin/schemas";
 
 import {
   seedAccount,
@@ -716,7 +716,7 @@ describe("runCashFlow — a transfer's lines", () => {
       { period: "2026-03", [fees]: 5 },
     ]);
     assert.deepEqual((await run("outExpensesByCategory", fees)).buckets, [
-      { period: "2026-03", __none__: 5 },
+      { period: "2026-03", [NO_SUBCATEGORY.id]: 5 },
     ]);
     assert.deepEqual((await run("net")).buckets, [
       { period: "2026-03", in: 950, out: -5, net: 945 },
@@ -1113,6 +1113,52 @@ describe("runCashFlow — drill into one expense category (outExpensesByCategory
     assert.equal(march[meat], 35);
     assert.equal(april[produce], 15);
     assert.equal(april[meat], undefined);
+  });
+
+  it("puts lines with no subcategory under (No subcategory), apart from one named Other", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const groceries = await seedCategory(workspaceId, "Groceries", "expense");
+    const other = await seedSubcategory(groceries, "Other");
+
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-05",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(20) }],
+      lines: [{ categoryId: groceries, amount: usd(20) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-18",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(35) }],
+      lines: [{ categoryId: groceries, subcategoryId: other, amount: usd(35) }],
+    });
+
+    const res = await runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension: "outExpensesByCategory",
+        categoryId: groceries,
+        ...WINDOW,
+      },
+      workspaceId,
+    );
+
+    assert.deepEqual(res.items, [NO_SUBCATEGORY, { id: other, name: "Other" }]);
+    assert.deepEqual(res.buckets, [
+      { period: "2026-03", [NO_SUBCATEGORY.id]: 20, [other]: 35 },
+    ]);
   });
 });
 

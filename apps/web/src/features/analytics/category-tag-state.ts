@@ -10,10 +10,12 @@ import {
   usePersistedState,
 } from "@/lib/use-persisted-state";
 
-import type {
-  CategoryChartDirection,
-  ChartItem,
-  Granularity,
+import {
+  type CategoryChartDirection,
+  type ChartItem,
+  type Granularity,
+  isMadeUpItem,
+  UNTAGGED,
 } from "@fin/schemas";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -34,17 +36,6 @@ export const DIRECTION_OPTIONS: {
   { value: "income", label: DIRECTION_LABEL.income },
 ];
 
-// Client-side sentinel matching the server's "untagged" filter — a
-// virtual tag that, when present in the selection, includes lines
-// with no tags alongside any concrete tags also selected.
-export const UNTAGGED = "__none__";
-
-// Item id of the synthetic "Other" row the server emits in drill mode
-// for lines with no subcategory (`null` before response shaping).
-// Shares its literal with UNTAGGED by server convention, but names a
-// different concept: an item id, not a tag-filter value.
-const OTHER_ITEM_ID = "__none__";
-
 /** A saved drill: a category id, then optionally one subcategory id. */
 function isDrillPath(v: unknown): v is string[] {
   return isStringArray(v) && v.length <= 2;
@@ -53,19 +44,6 @@ function isDrillPath(v: unknown): v is string[] {
 // A level with nothing hidden. One shared empty list, so the hidden
 // list keeps its identity across renders.
 const NOTHING_HIDDEN: readonly string[] = [];
-
-/**
- * The key a chart item goes by: the field its values sit under in each
- * bucket, its series name and its category-filter value. ChartItem
- * allows a null `id`, but the server always sends one; it keys the
- * "Other" row as "__none__".
- */
-export function itemKey(item: ChartItem): string {
-  if (item.id === null) {
-    throw new Error(`Invariant: category-tag item "${item.name}" has no id`);
-  }
-  return item.id;
-}
 
 /**
  * Toolbar + drill state shared by the two "By category & tag" charts
@@ -105,13 +83,13 @@ export function useCategoryTagState(persistPrefix: string) {
     [drillPath, categoriesQ.data, direction],
   );
 
-  // The category filter, remembered per level: the keys (`itemKey`) of
-  // the items hidden at each one. A level is the direction plus the
-  // drill path, so each direction's top level and each drilled
-  // category keep their own list, and categories hidden at the top
-  // stay hidden after drilling in and back out. It keeps what's hidden
-  // rather than what's shown because its list follows the data: a
-  // category that turns up later, say next month, starts out shown.
+  // The category filter, remembered per level: the ids of the items
+  // hidden at each one. A level is the direction plus the drill path,
+  // so each direction's top level and each drilled category keep their
+  // own list, and categories hidden at the top stay hidden after
+  // drilling in and back out. It keeps what's hidden rather than
+  // what's shown because its list follows the data: a category that
+  // turns up later, say next month, starts out shown.
   const [hiddenByLevel, setHiddenByLevel] = usePersistedState<
     Record<string, string[]>
   >(`${persistPrefix}.hiddenByLevel`, {}, isStringArrayRecord);
@@ -141,7 +119,7 @@ export function useCategoryTagState(persistPrefix: string) {
   // The tag filter (see `useListFilter`). `UNTAGGED` counts as a tag
   // in it, matching lines with no tags.
   const tagIds = useMemo(
-    () => tagsQ.data && [UNTAGGED, ...tagsQ.data.map((t) => t.id)],
+    () => tagsQ.data && [UNTAGGED.id, ...tagsQ.data.map((t) => t.id)],
     [tagsQ.data],
   );
   const tagFilter = useListFilter(
@@ -240,9 +218,8 @@ export function useCategoryTagQuery(
  *   depth 1 (category drill) → drill into a subcategory
  *   depth 2 (subcategory)    → leaf, no further drill
  *
- * The synthetic "Other" row (lines with no subcategory in drill mode)
- * is excluded: it isn't a real subcategory, and its sentinel id would
- * fail the server's uuid validation if sent as `subcategoryId`.
+ * Made-up rows, such as "(No subcategory)", are left out: there's
+ * nothing under them to drill into.
  */
 export function drillableItems(
   drill: DrillSeg[],
@@ -252,9 +229,6 @@ export function drillableItems(
   const kind: DrillSeg["kind"] =
     drill.length === 0 ? "category" : "subcategory";
   return items
-    .filter(
-      (i): i is ChartItem & { id: string } =>
-        i.id !== null && i.id !== OTHER_ITEM_ID,
-    )
+    .filter((i) => !isMadeUpItem(i))
     .map((i) => ({ kind, id: i.id, label: i.name }));
 }

@@ -30,6 +30,31 @@ const queryArray = <T extends z.ZodTypeAny>(item: T) =>
     z.array(item),
   );
 
+// ─── Made-up rows ─────────────────────────────────────────────────────────
+
+// The rows the charts make up for money with no real subcategory or
+// tag to go under. Their names are in parentheses, so none reads as a
+// real one of the same name, such as a subcategory called "Other".
+
+/** A category's lines with no subcategory, when drilled into it. */
+export const NO_SUBCATEGORY = {
+  id: "__none__",
+  name: "(No subcategory)",
+} as const satisfies ChartItem;
+
+/** The tag filter's value for lines with no tags. Not a chart item. */
+export const UNTAGGED = { id: "__none__", name: "(Untagged)" } as const;
+
+const MADE_UP_ITEMS: readonly ChartItem[] = [NO_SUBCATEGORY];
+
+/**
+ * True for a chart's made-up row. There's nothing to drill into: its
+ * id names no category, subcategory, bill or loan.
+ */
+export function isMadeUpItem(item: ChartItem): boolean {
+  return MADE_UP_ITEMS.some((m) => m.id === item.id);
+}
+
 // ─── Cash flow (out / in / net) ───────────────────────────────────────────
 
 /**
@@ -118,8 +143,8 @@ export type CategoryChartDirection = z.infer<typeof categoryChartDirection>;
  * Drill levels mirror cash-flow's category branch:
  *   - top              → stacked by category (of the chosen kind).
  *   - `categoryId` set → drilled into one category, stacked by
- *     subcategory; lines with a null subcategory roll up under
- *     "Other" with id=null.
+ *     subcategory; lines with no subcategory roll up under
+ *     `NO_SUBCATEGORY`.
  *   - `subcategoryId` set (along with `categoryId`) → leaf: a single
  *     series for that one subcategory.
  *
@@ -128,7 +153,7 @@ export type CategoryChartDirection = z.infer<typeof categoryChartDirection>;
  * or adjustment legs):
  *   - omitted → no tag filter
  *   - any UUIDs → lines tagged with at least one (OR / union)
- *   - `"__none__"` mixed in → also include untagged lines
+ *   - `UNTAGGED.id` mixed in → also include untagged lines
  *   - empty array → match nothing (matches the multi-select picker's
  *     "empty = show none" semantic)
  */
@@ -136,7 +161,7 @@ export const categoryTagQuery = baseChartQuery.extend({
   direction: categoryChartDirection.default("expense"),
   categoryId: optionalUuid,
   subcategoryId: optionalUuid,
-  tagIds: queryArray(z.union([z.uuid(), z.literal("__none__")])).optional(),
+  tagIds: queryArray(z.union([z.uuid(), z.literal(UNTAGGED.id)])).optional(),
 });
 export type CategoryTagQuery = z.infer<typeof categoryTagQuery>;
 
@@ -175,17 +200,16 @@ export type AnalyticsChartResponse = {
  *
  * - `id`   — wire key. Doubles as the column name on each
  *   `ChartBucket`, so the client reads its values via `bucket[id]`,
- *   and as Mantine's `series.name` (its internal data-key).
- *   `null` marks a synthetic "Other"-style item (e.g., lines with no
- *   subcategory in drill mode); the client uses `null` to disable
- *   further drill on that chip.
+ *   and as Mantine's `series.name` (its internal data-key). A made-up
+ *   row, such as `NO_SUBCATEGORY`, has one too; `isMadeUpItem` tells
+ *   it apart.
  * - `name` — display label shown in the legend and tooltip. Mantine's
  *   `series.label`. May be the same string as `id` when the server's
  *   group key is already user-readable (e.g., bill type "utility");
  *   the client may remap to a friendlier label via `displayItemName`.
  */
 export type ChartItem = {
-  id: string | null;
+  id: string;
   name: string;
 };
 

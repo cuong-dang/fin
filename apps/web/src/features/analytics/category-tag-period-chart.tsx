@@ -12,11 +12,7 @@ import { useMemo } from "react";
 import type { TooltipContentProps } from "recharts";
 
 import { CategoryTagHeader } from "./category-tag-header";
-import {
-  itemKey,
-  useCategoryTagQuery,
-  useCategoryTagState,
-} from "./category-tag-state";
+import { useCategoryTagQuery, useCategoryTagState } from "./category-tag-state";
 import { ChartTitle } from "./chart-title";
 import { PALETTE } from "./palette";
 import { useCurrencyFormatters } from "./use-currency-formatters";
@@ -118,14 +114,13 @@ export function CategoryTagPeriodChart({
   // buckets, rank descending, and assign palette colors by rank.
   const rows = useMemo<PeriodRow[]>(() => {
     const items = (q.data?.items ?? []).filter(
-      (item) => !state.hiddenItemIds.includes(itemKey(item)),
+      (item) => !state.hiddenItemIds.includes(item.id),
     );
     const buckets = q.data?.buckets ?? [];
     const totals = items.map((item) => {
-      const key = itemKey(item);
       let value = 0;
       for (const bucket of buckets) {
-        const v = bucket[key];
+        const v = bucket[item.id];
         if (typeof v === "number") value += v;
       }
       return { label: item.name, value };

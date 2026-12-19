@@ -9,11 +9,7 @@ import type { Granularity } from "@fin/schemas";
 import { Card, Stack } from "@mantine/core";
 
 import { CategoryTagHeader } from "./category-tag-header";
-import {
-  itemKey,
-  useCategoryTagQuery,
-  useCategoryTagState,
-} from "./category-tag-state";
+import { useCategoryTagQuery, useCategoryTagState } from "./category-tag-state";
 import { ChartTitle } from "./chart-title";
 import { SortedBarChart } from "./sorted-bar-chart";
 import { useCurrencyFormatters } from "./use-currency-formatters";
@@ -53,8 +49,8 @@ export function CategoryTagChart({
   // The items the category filter leaves shown. SortedBarChart
   // re-orders them for stacking and assigns palette colors by rank.
   const series = items
-    .filter((item) => !state.hiddenItemIds.includes(itemKey(item)))
-    .map((item) => ({ name: itemKey(item), label: item.name }));
+    .filter((item) => !state.hiddenItemIds.includes(item.id))
+    .map((item) => ({ name: item.id, label: item.name }));
 
   const fmt = useCurrencyFormatters(currency);
 

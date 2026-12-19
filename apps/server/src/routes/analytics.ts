@@ -3,6 +3,7 @@ import {
   cashFlowQuery,
   categoryTagQuery,
   netWorthQuery,
+  UNTAGGED,
 } from "@fin/schemas";
 import { and, eq } from "drizzle-orm";
 import type { FastifyPluginAsync } from "fastify";
@@ -82,8 +83,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *   - default: GROUP BY category — stacks are top-level categories
    *     of the chosen `direction` (expense or income).
    *   - `categoryId` set: GROUP BY subcategory, filtered to that
-   *     category's lines. Lines with a null subcategory roll up
-   *     under "Other" with id=null.
+   *     category's lines. Lines with no subcategory roll up under
+   *     `NO_SUBCATEGORY`.
    *   - `subcategoryId` set (with `categoryId`): leaf — a single
    *     series for that one subcategory.
    *
@@ -91,8 +92,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    * soft-deleted, so their lines remain, and the chart shows them and
    * drills into them.
    *
-   * Optional `tagId` filter: a UUID restricts to lines tagged with
-   * that tag; the literal `"__none__"` restricts to untagged lines.
+   * Optional `tagIds` filter: a UUID matches lines tagged with that
+   * tag; `UNTAGGED.id` matches untagged lines.
    *
    * Buckets use ids as keys (not names) so the client can robustly
    * track stacks even if names contain special chars.
@@ -126,7 +127,7 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
 
       if (params.tagIds && params.tagIds.length > 0) {
         for (const id of params.tagIds) {
-          if (id === "__none__") continue;
+          if (id === UNTAGGED.id) continue;
           const tag = await findOwned(schema.tags, id, req.auth.workspaceId);
           if (!tag) return reply.code(400).send({ error: "Tag not found" });
         }
