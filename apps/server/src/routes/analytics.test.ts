@@ -12,6 +12,7 @@ import {
   seedAccount,
   seedAccountGroup,
   seedCategory,
+  seedSubcategory,
   seedTransaction,
   seedWorkspaceAndUser,
   truncateAll,
@@ -213,5 +214,105 @@ describe("pending transactions across analytics and balances", () => {
 
     // Posted on May 10, counted against the March purchase.
     assert.deepEqual(await groceriesByMonth(), { "2026-03": 60 });
+  });
+});
+
+describe("category & tag chart with deleted categories", () => {
+  let app: TestApp;
+  before(async () => {
+    app = await buildTestApp();
+  });
+  after(() => app.close());
+  beforeEach(truncateAll);
+
+  // One March lunch, filed under Food › Lunch.
+  async function seedWorld() {
+    const ids = await seedWorkspaceAndUser();
+    const checking = await seedAccount({
+      workspaceId: ids.workspaceId,
+      accountGroupId: await seedAccountGroup(ids.workspaceId),
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const food = await seedCategory(ids.workspaceId, "Food", "expense");
+    const lunch = await seedSubcategory(food, "Lunch");
+    await seedTransaction({
+      workspaceId: ids.workspaceId,
+      userId: ids.userId,
+      date: "2026-03-10",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(12) }],
+      lines: [{ categoryId: food, subcategoryId: lunch, amount: usd(12) }],
+    });
+    return { ids, headers: authHeaders(app, ids), food, lunch };
+  }
+  type World = Awaited<ReturnType<typeof seedWorld>>;
+
+  function chart(w: World, params: Record<string, string>) {
+    const qs = new URLSearchParams({
+      granularity: "monthly",
+      start: "2026-01-01",
+      end: "2026-05-31",
+      currency: "USD",
+      direction: "expense",
+      ...params,
+    });
+    return app.inject({
+      method: "GET",
+      url: `/api/analytics/category-tag?${qs}`,
+      headers: w.headers,
+    });
+  }
+
+  it("shows a deleted category and subcategory, and drills into both", async () => {
+    const w = await seedWorld();
+    // The subcategory first: deleting one needs a live category.
+    for (const url of [
+      `/api/subcategories/${w.lunch}`,
+      `/api/categories/${w.food}`,
+    ]) {
+      const res = await app.inject({
+        method: "DELETE",
+        url,
+        headers: w.headers,
+      });
+      assert.equal(res.statusCode, 204, res.body);
+    }
+
+    const view = async (params: Record<string, string>) => {
+      const res = await chart(w, params);
+      assert.equal(res.statusCode, 200, res.body);
+      const { items, buckets } = res.json<AnalyticsChartResponse>();
+      return { items, march: buckets.find((b) => b.period === "2026-03") };
+    };
+
+    const top = await view({});
+    assert.deepEqual(top.items, [{ id: w.food, name: "Food" }]);
+    assert.equal(top.march?.[w.food], 12);
+
+    for (const params of [
+      { categoryId: w.food },
+      { categoryId: w.food, subcategoryId: w.lunch },
+    ]) {
+      const drilled = await view(params);
+      assert.deepEqual(drilled.items, [{ id: w.lunch, name: "Lunch" }]);
+      assert.equal(drilled.march?.[w.lunch], 12);
+    }
+  });
+
+  it("refuses a category from another workspace, or of the other kind", async () => {
+    const w = await seedWorld();
+    const other = await seedWorkspaceAndUser();
+    const elsewhere = await seedCategory(other.workspaceId, "Food", "expense");
+    const salary = await seedCategory(w.ids.workspaceId, "Salary", "income");
+
+    for (const [categoryId, error] of [
+      [elsewhere, "Category not found"],
+      [salary, "Category must be expense-kind"],
+    ] as const) {
+      const res = await chart(w, { categoryId });
+      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.json<{ error: string }>().error, error);
+    }
   });
 });
