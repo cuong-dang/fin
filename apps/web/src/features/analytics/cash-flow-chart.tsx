@@ -39,6 +39,11 @@ const DIRECTION_OPTIONS: { value: Direction; label: string }[] = [
   { value: "net", label: DIRECTION_LABEL.net },
 ];
 
+/**
+ * The Cash flow chart: Out, In or Net per period, with drills into Out
+ * and In. What each counts, and how Out and In mirror each other and
+ * add up to Net, is spelled out on `cashFlowQuery` in @fin/schemas.
+ */
 export function CashFlowChart({
   granularity,
   start,
@@ -140,6 +145,8 @@ Out is split into three buckets:
 • Bill — charges linked to a recurring bill template.
 • Loan — principal portion of loan payments (the part that pays down debt).
 • Other — everything else: day-to-day spending, one-offs, and the interest portion of loan payments. Equals what the by-category chart shows under Expense, minus bills.
+
+In is split by income category, plus (Loan disbursements): money moved into your account from a loan. It counts as cash in because it lands in your account, and paying it back counts as cash out.
 
 Useful for: do I have enough cushion this month? Could I afford another $X recurring payment?`}
             title="Cash flow"

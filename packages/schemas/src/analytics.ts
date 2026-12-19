@@ -32,9 +32,10 @@ const queryArray = <T extends z.ZodTypeAny>(item: T) =>
 
 // ─── Made-up rows ─────────────────────────────────────────────────────────
 
-// The rows the charts make up for money with no real subcategory or
-// tag to go under. Their names are in parentheses, so none reads as a
-// real one of the same name, such as a subcategory called "Other".
+// The rows the charts make up for money with no real category,
+// subcategory or tag to go under. Their names are in parentheses, so
+// none reads as a real one of the same name, such as a subcategory
+// called "Other".
 
 /** A category's lines with no subcategory, when drilled into it. */
 export const NO_SUBCATEGORY = {
@@ -45,7 +46,23 @@ export const NO_SUBCATEGORY = {
 /** The tag filter's value for lines with no tags. Not a chart item. */
 export const UNTAGGED = { id: "__none__", name: "(Untagged)" } as const;
 
-const MADE_UP_ITEMS: readonly ChartItem[] = [NO_SUBCATEGORY];
+/** Cash flow's out: what payments to a loan put toward its balance. */
+export const LOAN_PRINCIPAL = {
+  id: "loanPrincipal",
+  name: "(Loan principal)",
+} as const satisfies ChartItem;
+
+/** Cash flow's in: money moved from a loan into an everyday account. */
+export const LOAN_DISBURSEMENTS = {
+  id: "loanDisbursements",
+  name: "(Loan disbursements)",
+} as const satisfies ChartItem;
+
+const MADE_UP_ITEMS: readonly ChartItem[] = [
+  NO_SUBCATEGORY,
+  LOAN_PRINCIPAL,
+  LOAN_DISBURSEMENTS,
+];
 
 /**
  * True for a chart's made-up row. There's nothing to drill into: its
@@ -66,13 +83,14 @@ export function isMadeUpItem(item: ChartItem): boolean {
 export const cashFlowDimension = z.enum([
   // direction=out
   "outTop", // 3 stacks: expense / loan / bill
-  "outExpenses", // stack by category
+  "outCategories", // all of out by category, plus LOAN_PRINCIPAL
+  "outExpenses", // the expense stack, by category
   "outExpensesByCategory", // one category → subcategory stack (requires categoryId; with subcategoryId → single series)
   "outLoans", // per-loan stacks (with loanId → single series)
   "outBills", // 3 stacks: utility / subscription / other
   "outBillsByType", // one bill type → per-bill stack (requires billType; with billId → single series)
   // direction=in
-  "inTop", // stack by income category
+  "inTop", // all of in by category, plus LOAN_DISBURSEMENTS
   "inByCategory", // one category → subcategory stack (requires categoryId; with subcategoryId → single series)
   // direction=net
   // Per period: `in` (positive sums), `out` (signed negative) and their
@@ -83,23 +101,35 @@ export const cashFlowDimension = z.enum([
 export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
 
 /**
- * "Cash flow" chart: combined view of money leaving / entering the
- * user's pocket each period.
+ * "Cash flow" chart: money leaving and entering the user's pocket each
+ * period. Only legs on checking/savings and credit-card accounts, the
+ * everyday accounts, count.
  *
- * **out** — three top-level stacks (expense from CASA/CC, loan
- * payments, bills) with drills into each. Excludes adjustments,
- * CASA→CASA transfers, CC payments (settlements), and loan-account
- * expenses (financed purchases — cash surfaces over time as loan
- * payments).
+ * Out and in mirror each other. Each is its categories plus one loan
+ * item, and each adds up to its bar in `net`:
  *
- * **in** sums income transactions by category, with subcategory drill.
+ *   out = expense categories + (Loan principal)     = net's `out`
+ *   in  = income categories  + (Loan disbursements) = net's `in`
  *
- * **net** returns per period `in`, `out` (signed negative) and their
- * sum, `net`, from CASA/CC legs. Internal transfers (CASA↔CASA, CC
- * payments) are left out but for their lines — they would inflate both
- * bars equally without changing net. Loan-account legs are excluded
- * (financed purchases surface as cash flow when the loan is paid).
- * Adjustments are excluded.
+ * - Expense categories: expenses and bill charges paid from an
+ *   everyday account, less their refunds, and the lines of a transfer
+ *   from one, such as a loan payment's interest and fees.
+ * - (Loan principal), `LOAN_PRINCIPAL`: the rest of each payment from
+ *   an everyday account to a loan.
+ * - Income categories: income landing on an everyday account.
+ * - (Loan disbursements), `LOAN_DISBURSEMENTS`: money moved from a
+ *   loan into an everyday account.
+ *
+ * `outCategories` and `inTop` return exactly these items, so with
+ * every item counted they add up to `net`'s bars. `outTop` splits the
+ * same out into bill, loan and expense.
+ *
+ * Counted nowhere: the rest of a transfer between everyday accounts (a
+ * card payment has no lines: card purchases count when they're made),
+ * anything only on a loan account (a purchase charged to a loan counts
+ * as it's paid off), adjustments and pending transactions.
+ *
+ * `net` returns `in`, `out` (signed negative) and their sum, `net`.
  */
 export const cashFlowQuery = baseChartQuery.extend({
   dimension: cashFlowDimension,

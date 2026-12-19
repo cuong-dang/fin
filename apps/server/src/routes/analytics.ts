@@ -16,11 +16,15 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
 
   /**
-   * "Cash flow" chart data. Three directions, nine dimensions:
+   * "Cash flow" chart data. Three directions, ten dimensions. What
+   * each direction counts, and how out and in add up to net, is on
+   * `cashFlowQuery` in @fin/schemas.
    *
    * **out**
    *   - outTop: 3 stacks per period: expense, loan (the principal of
    *     loan payments) and bill.
+   *   - outCategories: all of out by category, plus the principal of
+   *     loan payments as one item. Adds up to net's `out`.
    *   - outExpenses: the expense stack, by category.
    *   - outExpensesByCategory: one category's subcategory breakdown
    *     (requires `categoryId`). With `subcategoryId`, restricted to
@@ -34,7 +38,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *     (single series).
    *
    * **in**
-   *   - inTop: income transactions grouped by income-kind category.
+   *   - inTop: all of in by income category, plus loan disbursements
+   *     as one item. Adds up to net's `in`.
    *   - inByCategory: a single income category broken down by
    *     subcategory (requires `categoryId`). With `subcategoryId`,
    *     restricted to that one subcategory (single series).
@@ -43,13 +48,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *   - net: per period, `in`, `out` (signed negative) and their sum,
    *     `net`.
    *
-   * Out and net read one list of entries, `cashFlowEntries` in
+   * Every dimension reads one list of entries, `cashFlowEntries` in
    * lib/analytics.ts: the lines and loan payments and disbursements
-   * that move money on checking/savings and credit-card accounts. So
-   * neither counts adjustments, transfers between those accounts
-   * beyond their lines (a CC payment has none), or loan-account
-   * expenses: financed purchases don't move cash today, and surface as
-   * loan payments. In reads income lines on any account.
+   * that move money on checking/savings and credit-card accounts.
    */
   app.get("/cash-flow", async (req, reply): Promise<AnalyticsChartResponse> => {
     const params = cashFlowQuery.parse(req.query);

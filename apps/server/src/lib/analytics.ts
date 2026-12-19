@@ -32,6 +32,8 @@ import {
   type ChartBucket,
   type ChartItem,
   type Granularity,
+  LOAN_DISBURSEMENTS,
+  LOAN_PRINCIPAL,
   NO_SUBCATEGORY,
   UNTAGGED,
 } from "@fin/schemas";
@@ -194,7 +196,7 @@ function accountGroupFilter(ids: readonly string[] | undefined | null) {
 type EntryDirection = "out" | "in";
 
 /**
- * The list every Out and Net view reads: money leaving (`out`) and
+ * The list every cash flow view reads: money leaving (`out`) and
  * entering (`in`) the everyday accounts. Each entry is part of one leg
  * on an everyday account, and is one of two kinds:
  *
@@ -384,10 +386,11 @@ type Handler = (ctx: CashFlowCtx) => Promise<Row[]>;
 
 const CASH_FLOW_HANDLERS: Record<CashFlowDimension, Handler> = {
   outTop: handleOutTop,
-  outExpenses: (ctx) => entriesByCategory(ctx, isExpense),
+  outCategories: (ctx) => entriesByCategory(ctx, isOut, LOAN_PRINCIPAL),
+  outExpenses: (ctx) => entriesByCategory(ctx, isExpense, LOAN_PRINCIPAL),
   outExpensesByCategory: (ctx) => entriesBySubcategory(ctx, isExpense),
-  inTop: (ctx) => handleIncome(ctx, { drill: false }),
-  inByCategory: (ctx) => handleIncome(ctx, { drill: true }),
+  inTop: (ctx) => entriesByCategory(ctx, isIn, LOAN_DISBURSEMENTS),
+  inByCategory: (ctx) => entriesBySubcategory(ctx, isIn),
   outLoans: handleOutLoans,
   outBills: handleOutBills,
   outBillsByType: handleOutBillsByType,
@@ -457,20 +460,28 @@ async function handleOutTop(ctx: CashFlowCtx): Promise<Row[]> {
     .orderBy(truncExpr);
 }
 
-/** The entries `where` picks, by category. */
-async function entriesByCategory(ctx: CashFlowCtx, where: SQL): Promise<Row[]> {
+/**
+ * The entries `where` picks, by category. A loan's side of a transfer
+ * has none; if `where` lets one in, it goes under `loanSide`, the
+ * direction's loan item.
+ */
+async function entriesByCategory(
+  ctx: CashFlowCtx,
+  where: SQL,
+  loanSide: ChartItem,
+): Promise<Row[]> {
   const { entries, periodExpr, truncExpr } = ctx;
   return db
     .select({
       period: periodExpr,
-      itemId: schema.categories.id,
-      itemName: schema.categories.name,
+      itemId: sql<string>`COALESCE(${entry.categoryId}::text, ${loanSide.id})`,
+      itemName: sql<string>`COALESCE(${schema.categories.name}, ${loanSide.name})`,
       amountMinor: entriesTotal,
     })
     .from(entries)
-    .innerJoin(schema.categories, eq(schema.categories.id, entry.categoryId))
+    .leftJoin(schema.categories, eq(schema.categories.id, entry.categoryId))
     .where(where)
-    .groupBy(truncExpr, schema.categories.id, schema.categories.name)
+    .groupBy(truncExpr, entry.categoryId, schema.categories.name)
     .orderBy(truncExpr);
 }
 
@@ -507,106 +518,6 @@ async function entriesBySubcategory(
       ),
     )
     .groupBy(truncExpr, entry.subcategoryId, schema.subcategories.name)
-    .orderBy(truncExpr);
-}
-
-/**
- * In by income category (`inTop`), or one category by subcategory
- * (`inByCategory`; `ctx.categoryId` required, `ctx.subcategoryId`
- * narrows to one). Unlike the other views it reads income lines on any
- * account, a loan's too, rather than the entries, and so leaves out
- * loan disbursements.
- */
-async function handleIncome(
-  ctx: CashFlowCtx,
-  mode: { drill: boolean },
-): Promise<Row[]> {
-  const {
-    workspaceId,
-    granularity,
-    start,
-    end,
-    currency,
-    accountGroupIds,
-    categoryId,
-    subcategoryId,
-  } = ctx;
-
-  const fmtLit = sql.raw(`'${PERIOD_FORMAT[granularity]}'`);
-  const truncExpr = truncExprFor(granularity, effectiveDateExpr);
-  const periodExpr = sql<string>`to_char(${truncExpr}, ${fmtLit})`;
-  const drilling = mode.drill;
-
-  const base = db
-    .select({
-      period: periodExpr,
-      ...(drilling
-        ? subcategoryItem(schema.transactionLines.subcategoryId)
-        : { itemId: schema.categories.id, itemName: schema.categories.name }),
-      amountMinor: refundAwareLineSum,
-    })
-    .from(schema.transactionLines)
-    .innerJoin(
-      schema.transactions,
-      eq(schema.transactions.id, schema.transactionLines.transactionId),
-    )
-    .leftJoin(
-      originalTx,
-      eq(originalTx.id, schema.transactions.refundedTransactionId),
-    )
-    .innerJoin(
-      schema.transactionLegs,
-      eq(
-        schema.transactionLegs.transactionId,
-        schema.transactionLines.transactionId,
-      ),
-    )
-    .innerJoin(
-      schema.accounts,
-      eq(schema.accounts.id, schema.transactionLegs.accountId),
-    );
-
-  const where = and(
-    eq(schema.transactions.workspaceId, workspaceId),
-    eq(schema.transactionLines.currency, currency),
-    eq(schema.transactions.type, "income"),
-    inDateRange(start, end, effectiveDateExpr),
-    accountGroupFilter(accountGroupIds),
-  );
-
-  if (drilling) {
-    if (!categoryId) {
-      throw new Error("categoryId required for drilling");
-    }
-    return base
-      .leftJoin(
-        schema.subcategories,
-        eq(schema.subcategories.id, schema.transactionLines.subcategoryId),
-      )
-      .where(
-        and(
-          where,
-          eq(schema.transactionLines.categoryId, categoryId),
-          subcategoryId
-            ? eq(schema.transactionLines.subcategoryId, subcategoryId)
-            : undefined,
-        ),
-      )
-      .groupBy(
-        truncExpr,
-        schema.transactionLines.subcategoryId,
-        schema.subcategories.name,
-      )
-      .orderBy(truncExpr);
-  }
-
-  return base
-    .innerJoin(
-      schema.categories,
-      eq(schema.categories.id, schema.transactionLines.categoryId),
-    )
-    .where(where)
-    .groupBy(truncExpr, schema.categories.id, schema.categories.name)
     .orderBy(truncExpr);
 }
 

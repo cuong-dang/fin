@@ -1,11 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { NO_SUBCATEGORY } from "@fin/schemas";
+import { LOAN_DISBURSEMENTS, NO_SUBCATEGORY } from "@fin/schemas";
 
 import { type ChartState, interpretItem } from "./cash-flow-state";
 
 describe("interpretItem", () => {
+  it("drills into In's categories, not (Loan disbursements)", () => {
+    const top: ChartState = { direction: "in", drill: [] };
+    assert.deepEqual(interpretItem(top, { id: "salary", name: "Salary" }), {
+      kind: "category",
+      id: "salary",
+      label: "Salary",
+    });
+    assert.equal(interpretItem(top, LOAN_DISBURSEMENTS), null);
+  });
+
   // Regression: drilling into "(No subcategory)" sent its made-up id as
   // `subcategoryId`, and the server refused it.
   it("drills from a category into a subcategory, not (No subcategory)", () => {

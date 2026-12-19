@@ -18,7 +18,13 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
-import { type CashFlowDimension, NO_SUBCATEGORY } from "@fin/schemas";
+import {
+  type AnalyticsChartResponse,
+  type CashFlowDimension,
+  LOAN_DISBURSEMENTS,
+  LOAN_PRINCIPAL,
+  NO_SUBCATEGORY,
+} from "@fin/schemas";
 
 import {
   seedAccount,
@@ -1565,5 +1571,346 @@ describe("runCashFlow — pending transactions", () => {
     assert.deepEqual((await run("net")).buckets, [
       { period: "2026-03", in: 0, out: -50, net: -50 },
     ]);
+  });
+});
+
+// The invariant on `cashFlowQuery`: out and in are each their
+// categories plus one loan item, and add up to net's bars.
+describe("runCashFlow — outCategories / inTop (net, item by item)", () => {
+  beforeEach(truncateAll);
+
+  const run = (
+    workspaceId: string,
+    dimension: CashFlowDimension,
+    accountGroupIds?: string[],
+  ) =>
+    runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension,
+        ...WINDOW,
+        ...(accountGroupIds && { accountGroupIds }),
+      },
+      workspaceId,
+    );
+
+  /** A period's items added up: what the pace chart draws with every
+   *  item checked. */
+  const total = (res: AnalyticsChartResponse, period: string) => {
+    const bucket = res.buckets.find((b) => b.period === period);
+    return res.items.reduce(
+      (sum, item) => sum + ((bucket?.[item.id] as number | undefined) ?? 0),
+      0,
+    );
+  };
+
+  it("breaks out down by category plus loan principal, adding up to net's out", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const cardGroupId = await seedAccountGroup(workspaceId, "Cards");
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const card = await seedAccount({
+      workspaceId,
+      accountGroupId: cardGroupId,
+      name: "Card",
+      type: "credit_card",
+    });
+    const loan = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Car loan",
+      type: "loan",
+    });
+    const groceries = await seedCategory(workspaceId, "Groceries", "expense");
+    const utilities = await seedCategory(workspaceId, "Utilities", "expense");
+    const interest = await seedCategory(workspaceId, "Interest", "expense");
+    const electronics = await seedCategory(
+      workspaceId,
+      "Electronics",
+      "expense",
+    );
+    const billId = await seedBill({
+      workspaceId,
+      name: "Electric",
+      type: "utility",
+    });
+
+    // March, counted: $30 + $20 of groceries less a $5 refund, a $50
+    // bill charge, and a $300 loan payment, $40 of it interest.
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-05",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(30) }],
+      lines: [{ categoryId: groceries, amount: usd(30) }],
+    });
+    const cardGroceries = await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-08",
+      type: "expense",
+      legs: [{ accountId: card, amount: -usd(20) }],
+      lines: [{ categoryId: groceries, amount: usd(20) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-20",
+      type: "refund",
+      refundedTransactionId: cardGroceries,
+      legs: [{ accountId: card, amount: usd(5) }],
+      lines: [{ categoryId: groceries, amount: usd(5) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-10",
+      type: "expense",
+      billId,
+      legs: [{ accountId: checking, amount: -usd(50) }],
+      lines: [{ categoryId: utilities, amount: usd(50) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-15",
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(300) },
+        { accountId: loan, amount: usd(260) },
+      ],
+      lines: [{ categoryId: interest, amount: usd(40) }],
+    });
+    // March, not counted: a card payment, a purchase charged to the
+    // loan, an adjustment and a pending expense.
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-25",
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(100) },
+        { accountId: card, amount: usd(100) },
+      ],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-12",
+      type: "expense",
+      legs: [{ accountId: loan, amount: -usd(200) }],
+      lines: [{ categoryId: electronics, amount: usd(200) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-28",
+      type: "adjustment",
+      legs: [{ accountId: checking, amount: -usd(7) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: null,
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(9) }],
+      lines: [{ categoryId: groceries, amount: usd(9) }],
+    });
+    // April: $15 of groceries.
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-04-02",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(15) }],
+      lines: [{ categoryId: groceries, amount: usd(15) }],
+    });
+
+    const res = await run(workspaceId, "outCategories");
+    assert.deepEqual(res.items, [
+      LOAN_PRINCIPAL,
+      { id: groceries, name: "Groceries" },
+      { id: interest, name: "Interest" },
+      { id: utilities, name: "Utilities" },
+    ]);
+    assert.deepEqual(res.buckets, [
+      {
+        period: "2026-03",
+        [LOAN_PRINCIPAL.id]: 260,
+        [groceries]: 45,
+        [interest]: 40,
+        [utilities]: 50,
+      },
+      { period: "2026-04", [groceries]: 15 },
+    ]);
+    const net = await run(workspaceId, "net");
+    assert.equal(net.buckets.length, 2);
+    for (const b of net.buckets) {
+      assert.equal(total(res, b.period), -(b.out as number), b.period);
+    }
+
+    // The card's group alone: its groceries, less the refund.
+    const cards = await run(workspaceId, "outCategories", [cardGroupId]);
+    assert.deepEqual(cards.buckets, [{ period: "2026-03", [groceries]: 15 }]);
+    const cardsNet = await run(workspaceId, "net", [cardGroupId]);
+    assert.deepEqual(cardsNet.buckets, [
+      { period: "2026-03", in: 0, out: -15, net: -15 },
+    ]);
+  });
+
+  it("breaks in down by category plus loan disbursements, adding up to net's in", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const cardGroupId = await seedAccountGroup(workspaceId, "Cards");
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const savings = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Savings",
+      type: "checking_savings",
+    });
+    const card = await seedAccount({
+      workspaceId,
+      accountGroupId: cardGroupId,
+      name: "Card",
+      type: "credit_card",
+    });
+    const loan = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Personal loan",
+      type: "loan",
+    });
+    const salary = await seedCategory(workspaceId, "Salary", "income");
+    const cashback = await seedCategory(workspaceId, "Cashback", "income");
+    const groceries = await seedCategory(workspaceId, "Groceries", "expense");
+
+    // March, counted: $1000 of salary, $25 of cashback on the card, and
+    // $500 disbursed from the loan into checking.
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-01",
+      type: "income",
+      legs: [{ accountId: checking, amount: usd(1000) }],
+      lines: [{ categoryId: salary, amount: usd(1000) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-12",
+      type: "income",
+      legs: [{ accountId: card, amount: usd(25) }],
+      lines: [{ categoryId: cashback, amount: usd(25) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-20",
+      type: "transfer",
+      legs: [
+        { accountId: loan, amount: -usd(500) },
+        { accountId: checking, amount: usd(500) },
+      ],
+    });
+    // March, not counted: income on the loan account, a move to
+    // savings, and a refund (refunds aren't income).
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-14",
+      type: "income",
+      legs: [{ accountId: loan, amount: usd(50) }],
+      lines: [{ categoryId: salary, amount: usd(50) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-22",
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(200) },
+        { accountId: savings, amount: usd(200) },
+      ],
+    });
+    const original = await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-02",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(40) }],
+      lines: [{ categoryId: groceries, amount: usd(40) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-05",
+      type: "refund",
+      refundedTransactionId: original,
+      legs: [{ accountId: checking, amount: usd(10) }],
+      lines: [{ categoryId: groceries, amount: usd(10) }],
+    });
+    // April: $1000 of salary.
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-04-01",
+      type: "income",
+      legs: [{ accountId: checking, amount: usd(1000) }],
+      lines: [{ categoryId: salary, amount: usd(1000) }],
+    });
+
+    const res = await run(workspaceId, "inTop");
+    assert.deepEqual(res.items, [
+      LOAN_DISBURSEMENTS,
+      { id: cashback, name: "Cashback" },
+      { id: salary, name: "Salary" },
+    ]);
+    assert.deepEqual(res.buckets, [
+      {
+        period: "2026-03",
+        [LOAN_DISBURSEMENTS.id]: 500,
+        [cashback]: 25,
+        [salary]: 1000,
+      },
+      { period: "2026-04", [salary]: 1000 },
+    ]);
+    const net = await run(workspaceId, "net");
+    assert.equal(net.buckets.length, 2);
+    for (const b of net.buckets) {
+      assert.equal(total(res, b.period), b.in as number, b.period);
+    }
+
+    // The salary drill leaves out the loan account's income too.
+    const salaryDrill = await runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension: "inByCategory",
+        categoryId: salary,
+        ...WINDOW,
+      },
+      workspaceId,
+    );
+    assert.deepEqual(salaryDrill.buckets, [
+      { period: "2026-03", [NO_SUBCATEGORY.id]: 1000 },
+      { period: "2026-04", [NO_SUBCATEGORY.id]: 1000 },
+    ]);
+
+    // The card's group alone: its cashback.
+    const cards = await run(workspaceId, "inTop", [cardGroupId]);
+    assert.deepEqual(cards.buckets, [{ period: "2026-03", [cashback]: 25 }]);
   });
 });
