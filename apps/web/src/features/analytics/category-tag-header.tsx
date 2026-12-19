@@ -11,8 +11,7 @@ import {
   itemKey,
   UNTAGGED,
 } from "./category-tag-state";
-import { DrillBreadcrumb } from "./drill-breadcrumb";
-import { DrillPicker } from "./drill-picker";
+import { DrillRow } from "./drill-row";
 
 /**
  * Controls shared by the two "By category & tag" charts: the
@@ -81,19 +80,15 @@ export function CategoryTagHeader({
           />
         </Group>
       </Group>
-      <Group>
-        <DrillBreadcrumb
-          labels={state.drill.map((s) => s.label)}
-          onPopTo={state.popTo}
-        />
-        <DrillPicker
-          options={drillable.map((d) => ({ id: d.id, label: d.label }))}
-          onPick={(id) => {
-            const hit = drillable.find((d) => d.id === id);
-            if (hit) state.drillInto(hit);
-          }}
-        />
-      </Group>
+      <DrillRow
+        labels={state.drill.map((s) => s.label)}
+        options={drillable.map((d) => ({ id: d.id, label: d.label }))}
+        onPick={(id) => {
+          const hit = drillable.find((d) => d.id === id);
+          if (hit) state.drillInto(hit);
+        }}
+        onPopTo={state.popTo}
+      />
     </>
   );
 }

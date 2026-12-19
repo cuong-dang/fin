@@ -1,3 +1,5 @@
+import { CHART_SELECT_WIDTH } from "@/theme";
+
 import {
   Button,
   Checkbox,
@@ -38,7 +40,6 @@ export function MultiSelectChecklist({
   onChange,
   noun,
   ariaLabel,
-  miw = 200,
 }: {
   options: Option[];
   /** null = uninitialized (all-selected placeholder). */
@@ -48,7 +49,6 @@ export function MultiSelectChecklist({
    *  "tags" gives "All tags", "3 tags selected", "No tags selected". */
   noun: string;
   ariaLabel: string;
-  miw?: number;
 }) {
   const combobox = useCombobox({
     onDropdownClose: () => combobox.resetSelectedOption(),
@@ -85,17 +85,19 @@ export function MultiSelectChecklist({
         <InputBase
           aria-label={ariaLabel}
           component="button"
-          miw={miw}
           pointer
           rightSection={<Combobox.Chevron />}
           rightSectionPointerEvents="none"
           type="button"
+          w={CHART_SELECT_WIDTH}
           onClick={() => combobox.toggleDropdown()}
         >
           {isAllSelected || checked.length === 0 ? (
             <Input.Placeholder>{displayed}</Input.Placeholder>
           ) : (
-            <Text>{displayed}</Text>
+            // A single pick shows its name, which can be longer than
+            // the box. Clip it with "…", as a Select clips its value.
+            <Text truncate>{displayed}</Text>
           )}
         </InputBase>
       </Combobox.Target>

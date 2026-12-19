@@ -16,6 +16,7 @@ import {
   oneOf,
   usePersistedState,
 } from "@/lib/use-persisted-state";
+import { CHART_SELECT_WIDTH } from "@/theme";
 
 import type { Granularity } from "@fin/schemas";
 import { Group, Select, Stack, Switch } from "@mantine/core";
@@ -90,6 +91,7 @@ export function ChartsRoute() {
             aria-label="Currency"
             data={currencies}
             value={activeCurrency}
+            w={CHART_SELECT_WIDTH}
             onChange={(v) => setCurrency(v ?? "")}
           />
         )}
