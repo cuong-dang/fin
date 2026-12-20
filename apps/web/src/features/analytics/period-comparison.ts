@@ -212,7 +212,7 @@ export function monthOfPeriod(
 
 /**
  * The items across every period's response, once each and by name:
- * what the chart's category filter lists.
+ * the chart's items, for its category filter.
  */
 export function comparisonItems(
   responses: (AnalyticsChartResponse | undefined)[],

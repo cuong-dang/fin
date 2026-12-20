@@ -67,7 +67,8 @@ export const SET_ASIDES = {
   name: "(Set-asides)",
 } as const satisfies ChartItem;
 
-const MADE_UP_ITEMS: readonly ChartItem[] = [
+/** Every made-up row, for naming one by its id. */
+export const MADE_UP_ITEMS: readonly ChartItem[] = [
   NO_SUBCATEGORY,
   LOAN_PRINCIPAL,
   LOAN_DISBURSEMENTS,

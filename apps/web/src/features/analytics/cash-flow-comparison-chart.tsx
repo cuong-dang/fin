@@ -137,7 +137,8 @@ export function CashFlowComparisonChart({
   const isLoading = pending || queries.some((q) => q.isLoading);
   const firstError = loadError(...queries);
 
-  // What the category filter lists: every item in the periods shown.
+  // Every item in the periods shown. The category filter lists them,
+  // plus hidden ones with nothing in these periods.
   const items = comparisonItems(queries.map((q) => q.data));
 
   // Build the merged chart rows: { day: 1, "This month": 50, "Last month": 30, ... }.
