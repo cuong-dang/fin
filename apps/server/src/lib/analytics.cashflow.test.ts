@@ -25,6 +25,7 @@ import {
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
   NO_SUBCATEGORY,
+  OUT_STACKS,
   SET_ASIDES,
   UNTAGGED,
 } from "@fin/schemas";
@@ -2286,6 +2287,20 @@ describe("runCashFlow — filters", () => {
     loan: 260,
     setAside: 50,
   };
+
+  it("names Out's four stacks as OUT_STACKS does", async () => {
+    const w = await seedWorld();
+    const res = await runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension: "outTop",
+        ...WINDOW,
+      },
+      w.workspaceId,
+    );
+    assert.deepEqual(res.items, OUT_STACKS);
+  });
 
   it("hides a subcategory, a category or a made-up row from every view", async () => {
     const w = await seedWorld();

@@ -56,7 +56,7 @@ describe("interpretItem", () => {
   });
 });
 
-describe("Out's Set-asides", () => {
+describe("Out's Set-aside", () => {
   const base = {
     granularity: "monthly",
     start: "2026-01-01",
@@ -72,11 +72,11 @@ describe("Out's Set-asides", () => {
     label: "Escrow",
   };
 
-  it("is a bucket on Out, labeled Set-asides", () => {
-    const item = { id: "setAside", name: "Set-asides" };
-    assert.equal(displayItemName(top, item), "Set-asides");
+  it("is a stack on Out, labeled Set-aside", () => {
+    const item = { id: "setAside", name: "Set-aside" };
+    assert.equal(displayItemName(top, item), "Set-aside");
     assert.deepEqual(interpretItem(top, item), bucket);
-    assert.equal(crumbLabel(bucket), "Set-asides");
+    assert.equal(crumbLabel(bucket), "Set-aside");
     assert.deepEqual(stateToQuery(inBucket, base), {
       ...base,
       dimension: "outSetAsides",

@@ -5,17 +5,16 @@ import {
   type ChartItem,
   type Granularity,
   isMadeUpItem,
+  OUT_STACKS,
+  type OutStack,
 } from "@fin/schemas";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
 export type Direction = "out" | "in" | "net";
 
-/** Out's top-level stacks, as `outTop` ids them. */
-type Bucket = "expense" | "loan" | "setAside" | "bill";
-
 export type DrillSegment =
-  | { kind: "bucket"; id: Bucket }
+  | { kind: "bucket"; id: OutStack }
   | { kind: "category"; id: string; label: string }
   | { kind: "subcategory"; id: string; label: string }
   | { kind: "billType"; id: BillType }
@@ -36,20 +35,14 @@ export const DIRECTION_LABEL: Record<Direction, string> = {
   net: "Net",
 };
 
-// Bucket "expense" is the residual after bills and loan-principal —
-// it covers day-to-day spending, one-offs, and the interest portion
-// of loan payments. We surface it as "Other" so it doesn't read as
-// "all expenses" (the by-category chart uses "Expense" for that
-// universe). Wire id stays "expense" for back-compat.
-const BUCKET_LABEL: Record<Bucket, string> = {
-  expense: "Other",
-  loan: "Loan",
-  setAside: "Set-asides",
-  bill: "Bill",
-};
+function isBucket(id: string): id is OutStack {
+  return OUT_STACKS.some((s) => s.id === id);
+}
 
-function isBucket(id: string): id is Bucket {
-  return Object.hasOwn(BUCKET_LABEL, id);
+function stackName(id: OutStack): string {
+  const stack = OUT_STACKS.find((s) => s.id === id);
+  if (!stack) throw new Error(`Invariant: ${id} is one of OUT_STACKS`);
+  return stack.name;
 }
 
 const BILL_TYPE_LABEL: Record<BillType, string> = {
@@ -62,7 +55,7 @@ const BILL_TYPE_LABEL: Record<BillType, string> = {
 export function crumbLabel(seg: DrillSegment): string {
   switch (seg.kind) {
     case "bucket":
-      return BUCKET_LABEL[seg.id];
+      return stackName(seg.id);
     case "billType":
       return BILL_TYPE_LABEL[seg.id];
     case "category":
@@ -76,16 +69,13 @@ export function crumbLabel(seg: DrillSegment): string {
 
 /**
  * Display name for a server-returned ChartItem, given the current
- * drill state. Maps raw enum ids (e.g., "expense", "utility") to
- * human-friendly labels at the levels where the server returns the
- * enum value as both id and name. Everything else uses the server-
- * provided name verbatim.
+ * drill state. Maps the bill types' raw ids (e.g., "utility") to
+ * labels under Out › Bill, where the server returns the enum value as
+ * both id and name. Everything else uses the server-provided name
+ * verbatim.
  */
 export function displayItemName(state: ChartState, item: ChartItem): string {
   const { direction, drill } = state;
-  if (direction === "out" && drill.length === 0) {
-    return isBucket(item.id) ? BUCKET_LABEL[item.id] : item.name;
-  }
   const bucket = drill[0];
   if (
     direction === "out" &&

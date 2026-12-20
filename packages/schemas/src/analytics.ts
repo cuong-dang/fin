@@ -64,7 +64,7 @@ export const LOAN_DISBURSEMENTS = {
  */
 export const SET_ASIDES = {
   id: "setAsides",
-  name: "(Set-asides)",
+  name: "(Set-aside)",
 } as const satisfies ChartItem;
 
 /** Every made-up row, for naming one by its id. */
@@ -120,7 +120,7 @@ export type ChartFilters = z.infer<typeof chartFilters>;
  */
 export const cashFlowDimension = z.enum([
   // direction=out
-  "outTop", // 4 stacks: expense / loan / bill / setAside
+  "outTop", // the 4 OUT_STACKS
   "outExpenses", // the expense stack, by category
   "outExpensesByCategory", // one category → subcategory stack (requires categoryId; with subcategoryId → single series)
   "outLoans", // per-loan stacks (with loanId → single series)
@@ -139,6 +139,27 @@ export const cashFlowDimension = z.enum([
 export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
 
 /**
+ * Out's four stacks at the top of Cash flow, `outTop`'s items:
+ *
+ * - Spending: out's lines that aren't bill charges, a loan payment's
+ *   interest and fees included. Not "Expense", which By category & tag
+ *   uses for every expense, bills included.
+ * - Loan: the principal of loan payments.
+ * - Bill: bill charges, less their refunds.
+ * - Set-aside: money moved into set-asides, less money moved back.
+ *
+ * No parentheses, unlike the made-up rows: these never sit among
+ * categories.
+ */
+export const OUT_STACKS = [
+  { id: "expense", name: "Spending" },
+  { id: "loan", name: "Loan" },
+  { id: "bill", name: "Bill" },
+  { id: "setAside", name: "Set-aside" },
+] as const satisfies readonly ChartItem[];
+export type OutStack = (typeof OUT_STACKS)[number]["id"];
+
+/**
  * "Cash flow" chart: money leaving and entering the user's pocket each
  * period. Only legs on checking/savings and credit-card accounts, the
  * everyday accounts, count.
@@ -147,7 +168,7 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  * row for each kind of money with no category, and each adds up to
  * its bar in `net`:
  *
- *   out = expense categories + (Loan principal) + (Set-asides)
+ *   out = expense categories + (Loan principal) + (Set-aside)
  *   in  = income categories  + (Loan disbursements)
  *
  * - Expense categories: expenses and bill charges paid from an
@@ -155,7 +176,7 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  *   from one, such as a loan payment's interest and fees.
  * - (Loan principal), `LOAN_PRINCIPAL`: the rest of each payment from
  *   an everyday account to a loan.
- * - (Set-asides), `SET_ASIDES`: money moved from an everyday account
+ * - (Set-aside), `SET_ASIDES`: money moved from an everyday account
  *   into a set-aside, less money moved back. Money set aside is spoken
  *   for, so it counts as out when it goes in. Moving it back undoes
  *   that rather than counting as in, so a round trip cancels out, and
@@ -167,8 +188,7 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  * These are the rows of the filter's tree (`chartFilters`): every
  * entry goes under one, so hiding a row takes exactly its money out of
  * every view, and hiding them all leaves nothing. `inTop` returns in
- * by these rows; `outTop` splits out into expense, loan, bill and
- * set-aside.
+ * by these rows; `outTop` splits out into `OUT_STACKS`.
  *
  * Counted nowhere: the rest of a transfer between everyday accounts (a
  * card payment has no lines: card purchases count when they're made),

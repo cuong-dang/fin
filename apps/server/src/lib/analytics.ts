@@ -38,6 +38,7 @@ import {
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
   NO_SUBCATEGORY,
+  OUT_STACKS,
   SET_ASIDES,
   UNTAGGED,
 } from "@fin/schemas";
@@ -568,25 +569,21 @@ const CASH_FLOW_HANDLERS: Record<CashFlowDimension, Handler> = {
   net: handleNet,
 };
 
-// Per-dimension item orderings. The server returns rows in
-// CASE/SUM order, but the wire response should have a stable
-// left-to-right legend; `shapeResponse` honours this when set.
-const OUT_TOP_ORDER: ChartItem[] = [
-  { id: "expense", name: "Expenses" },
-  { id: "loan", name: "Loans" },
-  { id: "bill", name: "Bills" },
-  { id: "setAside", name: "Set-asides" },
-];
+// Per-dimension items, in order, for the dimensions whose rows are
+// ids alone. The server returns rows in CASE/SUM order, but the wire
+// response should have a stable left-to-right legend; `shapeResponse`
+// takes the names from here too.
 const NET_ORDER: ChartItem[] = [
   { id: "in", name: "Cash in" },
   { id: "out", name: "Cash out" },
   { id: "net", name: "Net" },
 ];
-const ITEM_ORDER_BY_DIMENSION: Partial<Record<CashFlowDimension, ChartItem[]>> =
-  {
-    outTop: OUT_TOP_ORDER,
-    net: NET_ORDER,
-  };
+const ITEM_ORDER_BY_DIMENSION: Partial<
+  Record<CashFlowDimension, readonly ChartItem[]>
+> = {
+  outTop: OUT_STACKS,
+  net: NET_ORDER,
+};
 
 /**
  * Cash-flow chart entry point. Trusts that the caller has already
@@ -611,10 +608,10 @@ export async function runCashFlow(
 }
 
 /**
- * Out in four stacks: `loan`, the principal of loan payments;
- * `setAside`, money moved into set-asides less money moved back;
- * `bill`, bill charges less their refunds; and `expense`, the rest, a
- * loan payment's interest and fees included.
+ * Out in its four stacks, `OUT_STACKS`: `loan`, the principal of loan
+ * payments; `setAside`, money moved into set-asides less money moved
+ * back; `bill`, bill charges less their refunds; and `expense`, the
+ * rest, a loan payment's interest and fees included.
  */
 async function handleOutTop(ctx: CashFlowCtx): Promise<Row[]> {
   const { entries, periodExpr, truncExpr } = ctx;
@@ -1033,14 +1030,14 @@ export async function runNetWorth(
  * `itemId` becomes a series id; each `period` becomes a bucket whose
  * `[itemId]` column holds the value in major currency units.
  *
- * `itemOrder`, when provided, fixes the order of the `items` array
+ * `itemOrder`, when provided, gives the `items` array, names and order
  * (filtered to ids actually present in the rows). Without it, items
- * are sorted alphabetically by name.
+ * are the rows' own, sorted alphabetically by name.
  */
 function shapeResponse(
   rows: Row[],
   currency: string,
-  options?: { itemOrder?: ChartItem[] },
+  options?: { itemOrder?: readonly ChartItem[] },
 ) {
   const decimals = currencyDecimals(currency);
   const divisor = 10 ** decimals;

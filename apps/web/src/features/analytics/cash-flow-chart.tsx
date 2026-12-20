@@ -137,8 +137,8 @@ export function CashFlowChart({
 Out is split into four buckets:
 • Bill — charges linked to a recurring bill template.
 • Loan — principal portion of loan payments (the part that pays down debt).
-• Set-asides — money moved into a set-aside account, such as escrow or a sinking fund: it's spoken for once it's there. Money moved back out takes away from it, so a period can come out negative. What a set-aside itself pays or earns stays out of cash flow; the by-category chart still counts it.
-• Other — everything else: day-to-day spending, one-offs, and the interest portion of loan payments. Equals what the by-category chart shows under Expense, minus bills and what's charged to a loan or paid from a set-aside.
+• Set-aside — money moved into a set-aside account, such as escrow or a sinking fund: it's spoken for once it's there. Money moved back out takes away from it, so a period can come out negative. What a set-aside itself pays or earns stays out of cash flow; the by-category chart still counts it.
+• Spending — everything else: day-to-day purchases, one-offs, and the interest portion of loan payments. Equals what the by-category chart shows under Expense, minus bills and what's charged to a loan or paid from a set-aside.
 
 In is split by income category, plus (Loan disbursements): money moved into your account from a loan. It counts as cash in because it lands in your account, and paying it back counts as cash out.
 

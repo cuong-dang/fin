@@ -175,7 +175,7 @@ export function CashFlowComparisonChart({
             monthly (day 15 of this month vs. day 15 of last month), month-of-year for yearly
             (1–12); months of different lengths draw lines of different lengths. Filter by
             category or tag to narrow it down. Besides the categories, Out lists (Loan
-            principal), the part of loan payments that pays down the debt, and (Set-asides),
+            principal), the part of loan payments that pays down the debt, and (Set-aside),
             money moved into set-aside accounts less what came back. In lists (Loan
             disbursements), money moved in from a loan account."
             title="Cash flow pace"
