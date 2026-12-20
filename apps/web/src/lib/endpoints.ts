@@ -225,6 +225,7 @@ export const getCashFlow = (q: CashFlowQuery) => {
   if (q.billType) qs.set("billType", q.billType);
   if (q.billId) qs.set("billId", q.billId);
   if (q.loanId) qs.set("loanId", q.loanId);
+  if (q.setAsideId) qs.set("setAsideId", q.setAsideId);
   return api<AnalyticsChartResponse>(`/api/analytics/cash-flow?${qs}`);
 };
 

@@ -45,6 +45,11 @@ const TOTAL_KEY = "__sorted_bar_total__";
  *
  *   3. Tooltip + legend reorder to read largest-first.
  *
+ *   4. Negative values stack below zero (Recharts' `stackOffset:
+ *      "sign"`) instead of cutting into the positive stack: Out's
+ *      Set-asides go negative in a period where more came back than
+ *      went in.
+ *
  * Total labels (`withPointLabels`) are a hack on top of Mantine's
  * `CompositeChart`: Mantine's `withBarValueLabel` labels every
  * stacked segment, not the stack's total. To get one label per
@@ -57,6 +62,7 @@ const TOTAL_KEY = "__sorted_bar_total__";
 export function SortedBarChart({
   data,
   series,
+  composedChartProps,
   legendProps,
   tooltipProps,
   valueFormatter,
@@ -179,6 +185,7 @@ export function SortedBarChart({
       <CompositeChart
         key={resetKey}
         barProps={{ stackId: "stack" }}
+        composedChartProps={{ stackOffset: "sign", ...composedChartProps }}
         data={augmentedData}
         legendProps={{ itemSorter: legendItemSorter, ...legendProps }}
         series={compositeSeries}

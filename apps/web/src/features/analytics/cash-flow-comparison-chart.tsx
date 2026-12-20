@@ -60,9 +60,9 @@ const CURRENT_COLOR = "blue";
  *
  * Each line is the running total of the items its category filter
  * leaves checked. The items come from `outCategories` or `inTop`: the
- * categories, plus (Loan principal) on Out and (Loan disbursements) on
- * In. With all of them checked, the lines are net's Cash out or Cash
- * in; see `cashFlowQuery` in @fin/schemas.
+ * categories, plus (Loan principal) and (Set-asides) on Out and (Loan
+ * disbursements) on In. With all of them checked, the lines are net's
+ * Cash out or Cash in; see `cashFlowQuery` in @fin/schemas.
  */
 export function CashFlowComparisonChart({
   granularity,
@@ -193,8 +193,9 @@ export function CashFlowComparisonChart({
             monthly (day 15 of this month vs. day 15 of last month), month-of-year for yearly
             (1–12); months of different lengths draw lines of different lengths. Filter by
             category to narrow it down. Besides the categories, Out lists (Loan principal), the
-            part of loan payments that pays down the debt, and In lists (Loan disbursements),
-            money moved in from a loan account."
+            part of loan payments that pays down the debt, and (Set-asides), money moved into
+            set-aside accounts less what came back. In lists (Loan disbursements), money moved
+            in from a loan account."
             title="Cash flow pace"
           />
           <Group>
