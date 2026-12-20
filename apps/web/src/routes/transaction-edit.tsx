@@ -305,10 +305,11 @@ function AdjustmentEdit({
 }
 
 function deriveInitial(tx: EnrichedTransaction): InitialTxValues {
-  // Three things determine the form tab:
+  // What determines the form tab:
   //   - bill-linked expense → Payment > Bill
   //   - transfer landing on a CC → Payment > Credit card
   //   - transfer landing on a loan → Payment > Loan (lines carry interest/fees)
+  //   - transfer landing on a set-aside → Payment > Set-aside
   //   - everything else tracks tx.type
   // Adjustments are handled upstream; the fallback to "expense" is just
   // defensive.
@@ -325,6 +326,9 @@ function deriveInitial(tx: EnrichedTransaction): InitialTxValues {
     } else if (inLeg?.accountType === "loan") {
       formType = "payment";
       paymentKind = "loan";
+    } else if (inLeg?.accountType === "set_aside") {
+      formType = "payment";
+      paymentKind = "setAside";
     } else {
       formType = "transfer";
     }
