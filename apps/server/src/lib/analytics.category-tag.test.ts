@@ -683,6 +683,78 @@ describe("runCategoryTag — drill into one category", () => {
   });
 });
 
+describe("runCategoryTag — hidden rows", () => {
+  beforeEach(truncateAll);
+
+  it("hides a category or a subcategory at every level", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: await seedAccountGroup(workspaceId),
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const food = await seedCategory(workspaceId, "Food", "expense");
+    const groceries = await seedSubcategory(food, "Groceries");
+    const dining = await seedSubcategory(food, "Dining");
+    const rent = await seedCategory(workspaceId, "Rent", "expense");
+    // March: $30 of groceries, $20 of dining and $100 of rent.
+    for (const [subcategoryId, categoryId, amount] of [
+      [groceries, food, 30],
+      [dining, food, 20],
+      [undefined, rent, 100],
+    ] as const) {
+      await seedTransaction({
+        workspaceId,
+        userId,
+        date: "2026-03-10",
+        type: "expense",
+        legs: [{ accountId: checking, amount: -usd(amount) }],
+        lines: [
+          {
+            categoryId,
+            ...(subcategoryId && { subcategoryId }),
+            amount: usd(amount),
+          },
+        ],
+      });
+    }
+
+    const march = async (
+      hiddenIds: string[],
+      drill: { categoryId?: string; subcategoryId?: string } = {},
+    ) => {
+      const res = await runCategoryTag(
+        {
+          granularity: "monthly",
+          currency: "USD",
+          direction: "expense",
+          ...WINDOW,
+          ...drill,
+          hiddenIds,
+        },
+        workspaceId,
+      );
+      return res.buckets.find((b) => b.period === "2026-03");
+    };
+
+    assert.deepEqual(await march([dining]), {
+      period: "2026-03",
+      [food]: 30,
+      [rent]: 100,
+    });
+    assert.deepEqual(await march([food]), { period: "2026-03", [rent]: 100 });
+    assert.deepEqual(await march([dining], { categoryId: food }), {
+      period: "2026-03",
+      [groceries]: 30,
+    });
+    assert.equal(
+      await march([dining], { categoryId: food, subcategoryId: dining }),
+      undefined,
+    );
+  });
+});
+
 describe("runCategoryTag — distinct from cash-flow", () => {
   beforeEach(truncateAll);
 

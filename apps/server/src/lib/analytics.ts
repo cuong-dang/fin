@@ -1,24 +1,26 @@
 /**
- * Analytics queries follow a three-step recipe:
+ * Every chart but net worth reads a list of entries: the money it
+ * counts, one row per line, or per transfer to or from a loan or
+ * set-aside (`cashFlowEntries`, `categoryTagEntries`). The chart
+ * filters go over a chart's entries once (`filterEntries`), so every
+ * view of the chart counts the same money. Then:
  *
- *   1. `build*Context(params, workspaceId)` precomputes the SQL
- *      fragments shared by every per-chart query (date truncation,
- *      period label, amount sums).
- *   2. A `handle*` function takes that context and runs the
- *      dimension-specific Drizzle query (or raw CTE for net-worth),
- *      returning raw `Row[]` aggregates.
- *   3. `shapeResponse(rows, currency, opts?)` pivots the rows into the
+ *   1. A handler groups the entries one way, by category, subcategory,
+ *      bill or account, and sums them per period into raw `Row[]`
+ *      aggregates.
+ *   2. `shapeResponse(rows, currency, opts?)` pivots the rows into the
  *      wire shape (`AnalyticsChartResponse`): periods → buckets,
  *      group keys → items, minor-unit sums → major-unit numbers.
  *
- * Cash-flow uses a handler map (`CASH_FLOW_HANDLERS`) keyed by
- * `dimension`; by-category-&-tag and net-worth each have a single
- * dedicated handler.
+ * Cash flow picks its handler by `dimension` (`CASH_FLOW_HANDLERS`).
+ * By category & tag groups by category, or by subcategory when drilled
+ * into one, with the handlers cash flow uses for those. Net worth is a
+ * raw CTE over the legs.
  *
  * The route layer never touches the internals — each chart exposes
  * one `run*(params, workspaceId): AnalyticsChartResponse` entry
- * point. Routes validate workspace-owned references first (e.g.,
- * `accountGroupId`) and then call the entry point.
+ * point. Routes validate workspace-owned references first (account
+ * groups, a drilled category, the tags) and then call the entry point.
  */
 
 import type {
@@ -26,6 +28,7 @@ import type {
   CashFlowDimension,
   CashFlowQuery,
   CategoryTagQuery,
+  ChartFilters,
   NetWorthQuery,
 } from "@fin/schemas";
 import {
@@ -45,6 +48,7 @@ import {
   eq,
   inArray,
   ne,
+  or,
   type SQL,
   sql,
   type SQLWrapper,
@@ -103,6 +107,19 @@ function truncExprFor(granularity: Granularity, col: SQL): SQL<unknown> {
   return sql`date_trunc(${unit}, ${col})`;
 }
 
+/**
+ * A chart's period for `date`: `truncExpr`, the start of its bucket,
+ * to group and sort by, and `periodExpr`, the bucket's label.
+ */
+function periodOf(granularity: Granularity, date: SQL) {
+  const truncExpr = truncExprFor(granularity, date);
+  const format = sql.raw(`'${PERIOD_FORMAT[granularity]}'`);
+  return {
+    truncExpr,
+    periodExpr: sql<string>`to_char(${truncExpr}, ${format})`,
+  };
+}
+
 function currencyDecimals(currency: string): number {
   // Three-decimal: BHD, JOD, KWD, LYD, OMR, TND, IQD. Zero-decimal:
   // JPY, KRW, VND, IDR, etc. Everything else is two. We use Intl to
@@ -126,7 +143,7 @@ type Row = {
   amountMinor: string;
 };
 
-// Inclusive date-range filter. Every handler passes `effectiveDateExpr`
+// Inclusive date-range filter. Every chart passes `effectiveDateExpr`
 // (NULL for pending rows, so they fall out here; a refund's original's
 // date otherwise). `between` is column-generic at the type level but
 // only cares about SQL shape at runtime — SQLWrapper covers both
@@ -149,9 +166,9 @@ function subcategoryItem(subcategoryId: SQLWrapper) {
 
 // `originalTx` and `effectiveDateExpr` (lib/effective-date.ts) give
 // every chart the same date rule: pending rows count nowhere, and a
-// posted refund counts on its original's date. A handler joins
+// posted refund counts on its original's date. A query joins
 //   .leftJoin(originalTx, eq(originalTx.id, schema.transactions.refundedTransactionId))
-// once, then uses `effectiveDateExpr` for truncation and inDateRange.
+// once, then uses `effectiveDateExpr` for its dates and inDateRange.
 
 // Refund txs never carry `bill_id` themselves (only expenses do), so a
 // refund of a bill charge inherits the bill through its original tx.
@@ -169,7 +186,207 @@ const refundAwareLineAmount = sql`CASE
     THEN -${schema.transactionLines.amount}
   ELSE ${schema.transactionLines.amount}
 END`;
-const refundAwareLineSum = sql<string>`SUM(${refundAwareLineAmount})::text`;
+
+// ─── Entries ───────────────────────────────────────────────────────────────
+
+type EntryDirection = "out" | "in";
+
+/**
+ * An entry's columns for a line: its category, subcategory and bill (a
+ * refund's through its original), on its effective date, signed
+ * negative for a refund. It's in for income and out otherwise. The
+ * query joins `transactions` and `originalTx`.
+ */
+function lineEntry() {
+  return {
+    date: sql<string>`${effectiveDateExpr}`.as("date"),
+    direction: sql<EntryDirection>`CASE
+      WHEN ${schema.transactions.type} = 'income' THEN 'in'
+      ELSE 'out'
+    END`.as("direction"),
+    categoryId: sql<string | null>`${schema.transactionLines.categoryId}`.as(
+      "category_id",
+    ),
+    subcategoryId: sql<
+      string | null
+    >`${schema.transactionLines.subcategoryId}`.as("subcategory_id"),
+    billId: sql<string | null>`${effectiveBillIdExpr}`.as("bill_id"),
+    lineId: sql<string | null>`${schema.transactionLines.id}`.as("line_id"),
+    outsideAccountId: sql<string | null>`NULL::uuid`.as("outside_account_id"),
+    outsideAccountType: sql<string | null>`NULL::text`.as(
+      "outside_account_type",
+    ),
+    amount: sql<string>`${refundAwareLineAmount}`.as("amount"),
+  };
+}
+
+// The entries' alias, and a reference to each of their columns.
+// Qualified, because Drizzle writes a subquery's computed columns bare
+// ("category_id"), and a table joined alongside with a column of the
+// same name (`subcategories.category_id`) would make them ambiguous.
+const ENTRIES = "entries";
+function entryColumn<T>(name: string): SQL<T> {
+  return sql<T>`${sql.identifier(ENTRIES)}.${sql.identifier(name)}`;
+}
+const entry = {
+  date: entryColumn<string>("date"),
+  direction: entryColumn<EntryDirection>("direction"),
+  categoryId: entryColumn<string | null>("category_id"),
+  subcategoryId: entryColumn<string | null>("subcategory_id"),
+  billId: entryColumn<string | null>("bill_id"),
+  lineId: entryColumn<string | null>("line_id"),
+  outsideAccountId: entryColumn<string | null>("outside_account_id"),
+  outsideAccountType: entryColumn<string | null>("outside_account_type"),
+  amount: entryColumn<string>("amount"),
+};
+
+const isOut = sql`${entry.direction} = 'out'`;
+const isIn = sql`${entry.direction} = 'in'`;
+const entriesTotal = sql<string>`SUM(${entry.amount})::text`;
+
+/**
+ * The row of the filter's tree an entry goes under, as an item: its
+ * category, or for a transfer's other side, which has none, the
+ * made-up row for its account type and direction. The name needs
+ * `categories` joined on the entry's category.
+ */
+function entryRow(key: keyof ChartItem): SQL<string> {
+  const madeUp = sql`CASE
+    WHEN ${entry.outsideAccountType} = 'set_aside' THEN ${SET_ASIDES[key]}
+    WHEN ${isOut} THEN ${LOAN_PRINCIPAL[key]}
+    ELSE ${LOAN_DISBURSEMENTS[key]}
+  END`;
+  return key === "id"
+    ? sql<string>`COALESCE(${entry.categoryId}::text, ${madeUp})`
+    : sql<string>`COALESCE(${schema.categories.name}, ${madeUp})`;
+}
+
+/**
+ * `entries`, a select of `lineEntry`'s columns or a union of selects
+ * like it, through the chart filters (`chartFilters` in @fin/schemas),
+ * for `.from()`. The filters read the entries' own columns, so they go
+ * in a select around them, under the same alias.
+ */
+function filterEntries(
+  entries: SQLWrapper,
+  { hiddenIds, tagIds }: ChartFilters,
+): SQL {
+  const hidden = hiddenIds?.length ? hiddenIds : undefined;
+  const filter = and(
+    hidden && sql`${entryRow("id")} NOT IN ${hidden}`,
+    hidden &&
+      sql`(${entry.subcategoryId} IS NULL OR ${entry.subcategoryId}::text NOT IN ${hidden})`,
+    tagFilter(tagIds),
+  );
+  const alias = sql.identifier(ENTRIES);
+  return sql`(
+    SELECT * FROM (${entries}) AS ${alias}
+    WHERE ${filter ?? sql`true`}
+  ) AS ${alias}`;
+}
+
+/**
+ * The tag filter: omitted keeps every entry, an empty list none.
+ * Otherwise it keeps the entries whose line has any listed tag, and
+ * with `UNTAGGED.id` those whose line has none, a transfer's other
+ * side included: it has no line.
+ */
+function tagFilter(tagIds: readonly string[] | undefined): SQL | undefined {
+  if (!tagIds) return undefined;
+  const lineTags = schema.transactionLineTags;
+  const tags = tagIds.filter((id) => id !== UNTAGGED.id);
+  const hasTag = (filter?: SQL) => sql`EXISTS (
+    SELECT 1 FROM ${lineTags}
+    WHERE ${and(eq(lineTags.lineId, entry.lineId), filter)}
+  )`;
+  return (
+    or(
+      tags.length > 0 ? hasTag(inArray(lineTags.tagId, tags)) : undefined,
+      tagIds.includes(UNTAGGED.id) ? sql`NOT ${hasTag()}` : undefined,
+    ) ?? sql`false`
+  );
+}
+
+type EntriesCtx = {
+  // A chart's entries, for `.from()`.
+  entries: SQL;
+  // Over the entries' date.
+  periodExpr: SQL<string>;
+  truncExpr: SQL<unknown>;
+  // The drill, from the chart's query: a category, and in it a
+  // subcategory.
+  categoryId?: string | undefined;
+  subcategoryId?: string | undefined;
+};
+
+function entriesCtx(entries: SQL, granularity: Granularity): EntriesCtx {
+  return { entries, ...periodOf(granularity, entry.date) };
+}
+
+/**
+ * The entries `where` picks, by the row of the filter's tree each goes
+ * under (`entryRow`): its category, or a made-up row.
+ */
+async function entriesByCategory(
+  ctx: EntriesCtx,
+  where: SQL | undefined,
+): Promise<Row[]> {
+  const { entries, periodExpr, truncExpr } = ctx;
+  return db
+    .select({
+      period: periodExpr,
+      itemId: entryRow("id"),
+      itemName: entryRow("name"),
+      amountMinor: entriesTotal,
+    })
+    .from(entries)
+    .leftJoin(schema.categories, eq(schema.categories.id, entry.categoryId))
+    .where(where)
+    .groupBy(
+      truncExpr,
+      entry.categoryId,
+      schema.categories.name,
+      entry.outsideAccountType,
+      entry.direction,
+    )
+    .orderBy(truncExpr);
+}
+
+/**
+ * The entries `where` picks in the drilled category (`ctx.categoryId`,
+ * required), by subcategory. With `ctx.subcategoryId` set, that one
+ * subcategory alone: a single series (or none, if no line in the
+ * workspace has it).
+ */
+async function entriesBySubcategory(
+  ctx: EntriesCtx,
+  where: SQL | undefined,
+): Promise<Row[]> {
+  const { entries, categoryId, subcategoryId, periodExpr, truncExpr } = ctx;
+  if (!categoryId) {
+    throw new Error("categoryId required for drilling");
+  }
+  return db
+    .select({
+      period: periodExpr,
+      ...subcategoryItem(entry.subcategoryId),
+      amountMinor: entriesTotal,
+    })
+    .from(entries)
+    .leftJoin(
+      schema.subcategories,
+      eq(schema.subcategories.id, entry.subcategoryId),
+    )
+    .where(
+      and(
+        where,
+        eq(entry.categoryId, categoryId),
+        subcategoryId ? eq(entry.subcategoryId, subcategoryId) : undefined,
+      ),
+    )
+    .groupBy(truncExpr, entry.subcategoryId, schema.subcategories.name)
+    .orderBy(truncExpr);
+}
 
 // ─── Cash flow ─────────────────────────────────────────────────────────────
 
@@ -194,8 +411,6 @@ function accountGroupFilter(ids: readonly string[] | undefined | null) {
   if (ids.length === 0) return sql`false`;
   return inArray(schema.accounts.accountGroupId, ids as string[]);
 }
-
-type EntryDirection = "out" | "in";
 
 /**
  * The list every cash flow view reads: money leaving (`out`) and
@@ -224,9 +439,9 @@ type EntryDirection = "out" | "in";
  * from a set-aside touches no everyday account, so none of it counts,
  * its lines included: that money counted as out when it went into the
  * set-aside. Scoped to the query's workspace, currency, window and
- * account groups.
+ * account groups, through the chart filters.
  */
-function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
+function cashFlowEntries(params: CashFlowQuery, workspaceId: string): SQL {
   const { currency, start, end, accountGroupIds } = params;
 
   // Both kinds start from a leg (`transactionLegs`, with its `accounts`
@@ -240,25 +455,7 @@ function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
   );
 
   const lines = db
-    .select({
-      date: sql<string>`${effectiveDateExpr}`.as("date"),
-      direction: sql<EntryDirection>`CASE
-        WHEN ${schema.transactions.type} = 'income' THEN 'in'
-        ELSE 'out'
-      END`.as("direction"),
-      categoryId: sql<string | null>`${schema.transactionLines.categoryId}`.as(
-        "category_id",
-      ),
-      subcategoryId: sql<
-        string | null
-      >`${schema.transactionLines.subcategoryId}`.as("subcategory_id"),
-      billId: sql<string | null>`${effectiveBillIdExpr}`.as("bill_id"),
-      outsideAccountId: sql<string | null>`NULL::uuid`.as("outside_account_id"),
-      outsideAccountType: sql<string | null>`NULL::text`.as(
-        "outside_account_type",
-      ),
-      amount: sql<string>`${refundAwareLineAmount}`.as("amount"),
-    })
+    .select(lineEntry())
     .from(schema.transactionLines)
     .innerJoin(
       schema.transactions,
@@ -289,12 +486,15 @@ function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
   const goesOut = sql`${schema.transactionLegs.amount} < 0`;
   const fromLoan = sql`NOT ${goesOut} AND ${outsideAccount.type} = 'loan'`;
   // The transfer's lines, counted above as lines. A correlated subquery
-  // rather than a join, which would repeat the leg once per line.
+  // rather than a join, which would repeat the leg once per line. Every
+  // line, whatever the filters hide: hiding the interest doesn't make
+  // it principal.
   const linesTotal = sql`COALESCE((
     SELECT SUM(${schema.transactionLines.amount})
     FROM ${schema.transactionLines}
     WHERE ${schema.transactionLines.transactionId} = ${schema.transactions.id}
   ), 0)::bigint`;
+  // The same columns as `lineEntry`, in the same order.
   const outsideSides = db
     .select({
       date: sql<string>`${effectiveDateExpr}`.as("date"),
@@ -305,6 +505,7 @@ function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
       categoryId: sql<string | null>`NULL::uuid`.as("category_id"),
       subcategoryId: sql<string | null>`NULL::uuid`.as("subcategory_id"),
       billId: sql<string | null>`NULL::uuid`.as("bill_id"),
+      lineId: sql<string | null>`NULL::uuid`.as("line_id"),
       outsideAccountId: sql<string | null>`${outsideAccount.id}`.as(
         "outside_account_id",
       ),
@@ -354,59 +555,15 @@ function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
 
   // A UNION ALL in plain SQL: Drizzle's typed `unionAll` can't check
   // two selects this wide (their row types come out as `never`), and
-  // the column references below don't need its types.
-  return sql`(${lines} UNION ALL ${outsideSides}) AS ${sql.identifier(ENTRIES)}`;
+  // the column references don't need its types.
+  return filterEntries(sql`${lines} UNION ALL ${outsideSides}`, params);
 }
 
-// The entries' alias, and a reference to each of their columns.
-// Qualified, because Drizzle writes a subquery's computed columns bare
-// ("category_id"), and a table joined alongside with a column of the
-// same name (`subcategories.category_id`) would make them ambiguous.
-const ENTRIES = "entries";
-function entryColumn<T>(name: string): SQL<T> {
-  return sql<T>`${sql.identifier(ENTRIES)}.${sql.identifier(name)}`;
-}
-const entry = {
-  date: entryColumn<string>("date"),
-  direction: entryColumn<EntryDirection>("direction"),
-  categoryId: entryColumn<string | null>("category_id"),
-  subcategoryId: entryColumn<string | null>("subcategory_id"),
-  billId: entryColumn<string | null>("bill_id"),
-  outsideAccountId: entryColumn<string | null>("outside_account_id"),
-  outsideAccountType: entryColumn<string | null>("outside_account_type"),
-  amount: entryColumn<string>("amount"),
-};
-
-const isOut = sql`${entry.direction} = 'out'`;
-const isIn = sql`${entry.direction} = 'in'`;
 // Out's expenses: lines that aren't bill charges, a loan payment's
 // interest and fees included.
 const isExpense = sql`${isOut} AND ${entry.billId} IS NULL AND ${entry.outsideAccountId} IS NULL`;
-const entriesTotal = sql<string>`SUM(${entry.amount})::text`;
 
-type CashFlowCtx = { workspaceId: string } & CashFlowQuery & {
-    // `cashFlowEntries`, for `.from()`.
-    entries: SQL;
-    // Over the entries' date.
-    periodExpr: SQL<string>;
-    truncExpr: SQL<unknown>;
-  };
-
-function buildCashFlowCtx(
-  params: CashFlowQuery,
-  workspaceId: string,
-): CashFlowCtx {
-  const fmtLit = sql.raw(`'${PERIOD_FORMAT[params.granularity]}'`);
-  const truncExpr = truncExprFor(params.granularity, entry.date);
-
-  return {
-    workspaceId,
-    ...params,
-    entries: cashFlowEntries(params, workspaceId),
-    periodExpr: sql<string>`to_char(${truncExpr}, ${fmtLit})`,
-    truncExpr,
-  };
-}
+type CashFlowCtx = EntriesCtx & CashFlowQuery;
 
 type Handler = (ctx: CashFlowCtx) => Promise<Row[]>;
 
@@ -446,14 +603,17 @@ const ITEM_ORDER_BY_DIMENSION: Partial<Record<CashFlowDimension, ChartItem[]>> =
 
 /**
  * Cash-flow chart entry point. Trusts that the caller has already
- * validated workspace-owned references (e.g. `accountGroupId`); this
- * fn handles only the query → shape pipeline.
+ * validated workspace-owned references (the account groups and tags);
+ * this fn handles only the query → shape pipeline.
  */
 export async function runCashFlow(
   params: CashFlowQuery,
   workspaceId: string,
 ): Promise<AnalyticsChartResponse> {
-  const ctx = buildCashFlowCtx(params, workspaceId);
+  const ctx: CashFlowCtx = {
+    ...params,
+    ...entriesCtx(cashFlowEntries(params, workspaceId), params.granularity),
+  };
   const rows = await CASH_FLOW_HANDLERS[params.dimension](ctx);
   const itemOrder = ITEM_ORDER_BY_DIMENSION[params.dimension];
   return shapeResponse(
@@ -487,74 +647,6 @@ async function handleOutTop(ctx: CashFlowCtx): Promise<Row[]> {
     .from(entries)
     .where(isOut)
     .groupBy(truncExpr, bucket)
-    .orderBy(truncExpr);
-}
-
-/**
- * The entries `where` picks, by category. A transfer's other side has
- * none; if `where` lets one in, it goes under the made-up item for its
- * account type and direction.
- */
-async function entriesByCategory(ctx: CashFlowCtx, where: SQL): Promise<Row[]> {
-  const { entries, periodExpr, truncExpr } = ctx;
-  const outsideItem = (key: keyof ChartItem) => sql`CASE
-    WHEN ${entry.outsideAccountType} = 'set_aside' THEN ${SET_ASIDES[key]}
-    WHEN ${isOut} THEN ${LOAN_PRINCIPAL[key]}
-    ELSE ${LOAN_DISBURSEMENTS[key]}
-  END`;
-  return db
-    .select({
-      period: periodExpr,
-      itemId: sql<string>`COALESCE(${entry.categoryId}::text, ${outsideItem("id")})`,
-      itemName: sql<string>`COALESCE(${schema.categories.name}, ${outsideItem("name")})`,
-      amountMinor: entriesTotal,
-    })
-    .from(entries)
-    .leftJoin(schema.categories, eq(schema.categories.id, entry.categoryId))
-    .where(where)
-    .groupBy(
-      truncExpr,
-      entry.categoryId,
-      schema.categories.name,
-      entry.outsideAccountType,
-      entry.direction,
-    )
-    .orderBy(truncExpr);
-}
-
-/**
- * The entries `where` picks in one category (`ctx.categoryId`,
- * required), by subcategory. With `ctx.subcategoryId` set, that one
- * subcategory alone: a single series (or none, if no line in the
- * workspace has it).
- */
-async function entriesBySubcategory(
-  ctx: CashFlowCtx,
-  where: SQL,
-): Promise<Row[]> {
-  const { entries, categoryId, subcategoryId, periodExpr, truncExpr } = ctx;
-  if (!categoryId) {
-    throw new Error("categoryId required for drilling");
-  }
-  return db
-    .select({
-      period: periodExpr,
-      ...subcategoryItem(entry.subcategoryId),
-      amountMinor: entriesTotal,
-    })
-    .from(entries)
-    .leftJoin(
-      schema.subcategories,
-      eq(schema.subcategories.id, entry.subcategoryId),
-    )
-    .where(
-      and(
-        where,
-        eq(entry.categoryId, categoryId),
-        subcategoryId ? eq(entry.subcategoryId, subcategoryId) : undefined,
-      ),
-    )
-    .groupBy(truncExpr, entry.subcategoryId, schema.subcategories.name)
     .orderBy(truncExpr);
 }
 
@@ -699,126 +791,21 @@ async function handleNet(ctx: CashFlowCtx): Promise<Row[]> {
 
 // ─── Category & tag ────────────────────────────────────────────────────────
 
-type CategoryTagCtx = {
-  workspaceId: string;
-  granularity: Granularity;
-  start: string;
-  end: string;
-  currency: string;
-  direction: "income" | "expense";
-  categoryId?: string | undefined;
-  subcategoryId?: string | undefined;
-  tagIds?: readonly string[] | undefined;
-
-  // derived
-  drilling: boolean;
-  periodExpr: SQL<string>;
-  truncExpr: SQL<unknown>;
-  amountExpr: SQL<string>;
-  tagFilter?: SQL | undefined;
-};
-
-function buildCategoryTagCtx(
+/**
+ * The By category & tag chart's entries: every line in the query's
+ * workspace, currency and window, through the chart filters, whatever
+ * account moved it. This chart splits money by category, not by what
+ * left the everyday accounts, so unlike cash flow it counts a purchase
+ * charged to a loan, spending from a set-aside and a loan payment's
+ * interest from any account, and bill charges under their categories.
+ * Currency is the line's: it always matches the account today.
+ */
+function categoryTagEntries(
   params: CategoryTagQuery,
   workspaceId: string,
-): CategoryTagCtx {
-  const { granularity, tagIds, categoryId } = params;
-
-  const fmtLit = sql.raw(`'${PERIOD_FORMAT[granularity]}'`);
-  // Refund-aware bucketing: refund lines attribute to the original
-  // tx's date (so a January refund of a December expense lands in
-  // December), and contribute as signed-negative so they cancel the
-  // original expense line in the same category bucket. Pending rows,
-  // refunds included, don't count until they post. Handler must JOIN
-  // `originalTx` for `effectiveDateExpr` to resolve.
-  const truncExpr = truncExprFor(granularity, effectiveDateExpr);
-
-  // Multi-tag filter (OR / union):
-  //   - undefined            → no filter
-  //   - empty array          → match nothing (multi-select "empty = show none")
-  //   - includes UNTAGGED.id → also include lines with no tags
-  //   - includes UUIDs       → also include lines tagged with any of them
-  const tagFilter = buildTagFilter(tagIds);
-
-  return {
-    workspaceId,
-    ...params,
-    drilling: !!categoryId,
-    periodExpr: sql<string>`to_char(${truncExpr}, ${fmtLit})`,
-    truncExpr,
-    amountExpr: refundAwareLineSum,
-    tagFilter,
-  };
-}
-
-function buildTagFilter(
-  tagIds: readonly string[] | undefined,
-): SQL | undefined {
-  if (!tagIds) return undefined;
-  if (tagIds.length === 0) return sql`false`;
-  const wantsUntagged = tagIds.includes(UNTAGGED.id);
-  const concrete = tagIds.filter((t) => t !== UNTAGGED.id);
-  const untaggedClause = sql`NOT EXISTS (
-    SELECT 1 FROM transaction_line_tags lt
-    WHERE lt.line_id = ${schema.transactionLines.id}
-  )`;
-  if (concrete.length === 0) {
-    // Only UNTAGGED.id present.
-    return wantsUntagged ? untaggedClause : sql`false`;
-  }
-  const taggedClause = sql`EXISTS (
-    SELECT 1 FROM transaction_line_tags lt
-    WHERE lt.line_id = ${schema.transactionLines.id}
-      AND lt.tag_id IN ${concrete}
-  )`;
-  return wantsUntagged
-    ? sql`(${taggedClause} OR ${untaggedClause})`
-    : taggedClause;
-}
-
-/**
- * By-category-&-tag handler. `direction` picks the
- * `categories.kind` (expense or income); `drilling` swaps between
- * grouping by category (top level) and grouping by subcategory
- * within one category (drill, then `ctx.categoryId` is required).
- * `tagFilter`, if set, narrows lines to one tag id or to untagged
- * lines.
- *
- * Intentionally *omits* two filters that cash flow's expense views
- * apply, because this chart partitions by category — not by
- * money-flow bucket:
- *   - No `accounts.type IN ('checking_savings', 'credit_card')`
- *     filter. Loan-account expenses (financed purchases) are
- *     counted, since they're still expense lines under some
- *     category.
- *   - No `bill_id IS NULL` exclusion. Bill-charged expense lines
- *     are counted too — they belong to whatever category the bill's
- *     default lines name.
- */
-async function handleCategoryTag(ctx: CategoryTagCtx): Promise<Row[]> {
-  const {
-    workspaceId,
-    start,
-    end,
-    currency,
-    direction,
-    categoryId,
-    subcategoryId,
-    drilling,
-    periodExpr,
-    truncExpr,
-    amountExpr,
-    tagFilter,
-  } = ctx;
-
-  const base = db
-    .select({
-      period: periodExpr,
-      ...(drilling
-        ? subcategoryItem(schema.transactionLines.subcategoryId)
-        : { itemId: schema.categories.id, itemName: schema.categories.name }),
-      amountMinor: amountExpr,
-    })
+): SQL {
+  const lines = db
+    .select(lineEntry())
     .from(schema.transactionLines)
     .innerJoin(
       schema.transactions,
@@ -827,64 +814,37 @@ async function handleCategoryTag(ctx: CategoryTagCtx): Promise<Row[]> {
     .leftJoin(
       originalTx,
       eq(originalTx.id, schema.transactions.refundedTransactionId),
-    );
-
-  const where = and(
-    eq(schema.transactions.workspaceId, workspaceId),
-    eq(schema.transactionLines.currency, currency),
-    inDateRange(start, end, effectiveDateExpr),
-    tagFilter,
-  );
-
-  if (drilling) {
-    if (!categoryId) throw new Error("categoryId required for drilling");
-    // With `subcategoryId` set, restrict to lines under that one
-    // subcategory — the result reads as a single series (or empty if
-    // the id doesn't match any line in the workspace; the workspace
-    // filter on transactions prevents cross-tenant reads). Mirrors
-    // cash flow's `entriesBySubcategory` leaf.
-    return base
-      .leftJoin(
-        schema.subcategories,
-        eq(schema.subcategories.id, schema.transactionLines.subcategoryId),
-      )
-      .where(
-        and(
-          where,
-          eq(schema.transactionLines.categoryId, categoryId),
-          subcategoryId
-            ? eq(schema.transactionLines.subcategoryId, subcategoryId)
-            : undefined,
-        ),
-      )
-      .groupBy(
-        truncExpr,
-        schema.transactionLines.subcategoryId,
-        schema.subcategories.name,
-      )
-      .orderBy(truncExpr);
-  }
-
-  return base
-    .innerJoin(
-      schema.categories,
-      eq(schema.categories.id, schema.transactionLines.categoryId),
     )
-    .where(and(where, eq(schema.categories.kind, direction)))
-    .groupBy(truncExpr, schema.categories.id, schema.categories.name)
-    .orderBy(truncExpr);
+    .where(
+      and(
+        eq(schema.transactions.workspaceId, workspaceId),
+        eq(schema.transactionLines.currency, params.currency),
+        inDateRange(params.start, params.end, effectiveDateExpr),
+      ),
+    );
+  return filterEntries(lines, params);
 }
 
 /**
- * By-category-&-tag chart entry point. Caller is expected to have
- * validated `categoryId` ownership + `kind` and any `tagId` already.
+ * By-category-&-tag chart entry point: the categories of `direction`'s
+ * kind, or drilled into one (`categoryId`), its subcategories. Caller
+ * is expected to have validated `categoryId` ownership + `kind` and
+ * any `tagId` already.
  */
 export async function runCategoryTag(
   params: CategoryTagQuery,
   workspaceId: string,
 ): Promise<AnalyticsChartResponse> {
-  const ctx = buildCategoryTagCtx(params, workspaceId);
-  const rows = await handleCategoryTag(ctx);
+  const ctx: EntriesCtx = {
+    ...params,
+    ...entriesCtx(categoryTagEntries(params, workspaceId), params.granularity),
+  };
+  const rows = params.categoryId
+    ? await entriesBySubcategory(ctx, undefined)
+    : await entriesByCategory(
+        ctx,
+        eq(schema.categories.kind, params.direction),
+      );
   return shapeResponse(rows, params.currency);
 }
 

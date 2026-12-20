@@ -21,10 +21,12 @@ import { beforeEach, describe, it } from "node:test";
 import {
   type AnalyticsChartResponse,
   type CashFlowDimension,
+  type CashFlowQuery,
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
   NO_SUBCATEGORY,
   SET_ASIDES,
+  UNTAGGED,
 } from "@fin/schemas";
 
 import {
@@ -33,7 +35,9 @@ import {
   seedBill,
   seedCategory,
   seedSubcategory,
+  seedTag,
   seedTransaction,
+  type SeedTxOpts,
   seedWorkspaceAndUser,
   truncateAll,
   usd,
@@ -2180,5 +2184,189 @@ describe("runCashFlow — set-asides", () => {
     // The $50 round trip lands in two weeks but one month.
     assert.equal(await setAsideTotal("weekly"), 600);
     assert.equal(await setAsideTotal("monthly"), 600);
+  });
+});
+
+describe("runCashFlow — filters", () => {
+  beforeEach(truncateAll);
+
+  /**
+   * March, all on checking: $30 of Food › Groceries and $20 of Food ›
+   * Dining, tagged Trip; a $100 rent bill; a $300 loan payment, $40 of
+   * it interest; $50 into escrow; $1000 of salary; and $500 from the
+   * loan.
+   */
+  async function seedWorld() {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const accountGroupId = await seedAccountGroup(workspaceId);
+    const account = (
+      name: string,
+      type: "checking_savings" | "loan" | "set_aside",
+    ) => seedAccount({ workspaceId, accountGroupId, name, type });
+    const checking = await account("Checking", "checking_savings");
+    const loan = await account("Car loan", "loan");
+    const escrow = await account("Escrow", "set_aside");
+    const food = await seedCategory(workspaceId, "Food", "expense");
+    const groceries = await seedSubcategory(food, "Groceries");
+    const dining = await seedSubcategory(food, "Dining");
+    const rent = await seedCategory(workspaceId, "Rent", "expense");
+    const interest = await seedCategory(workspaceId, "Interest", "expense");
+    const salary = await seedCategory(workspaceId, "Salary", "income");
+    const trip = await seedTag(workspaceId, "Trip");
+    const billId = await seedBill({ workspaceId, name: "Rent", type: "other" });
+
+    const tx = (opts: Omit<SeedTxOpts, "workspaceId" | "userId" | "date">) =>
+      seedTransaction({ workspaceId, userId, date: "2026-03-10", ...opts });
+    const transfer = (from: string, to: string, amount: number) => [
+      { accountId: from, amount: -usd(amount) },
+      { accountId: to, amount: usd(amount) },
+    ];
+    await tx({
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(30) }],
+      lines: [{ categoryId: food, subcategoryId: groceries, amount: usd(30) }],
+    });
+    await tx({
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(20) }],
+      lines: [
+        {
+          categoryId: food,
+          subcategoryId: dining,
+          amount: usd(20),
+          tagIds: [trip],
+        },
+      ],
+    });
+    await tx({
+      type: "expense",
+      billId,
+      legs: [{ accountId: checking, amount: -usd(100) }],
+      lines: [{ categoryId: rent, amount: usd(100) }],
+    });
+    await tx({
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(300) },
+        { accountId: loan, amount: usd(260) },
+      ],
+      lines: [{ categoryId: interest, amount: usd(40) }],
+    });
+    await tx({ type: "transfer", legs: transfer(checking, escrow, 50) });
+    await tx({
+      type: "income",
+      legs: [{ accountId: checking, amount: usd(1000) }],
+      lines: [{ categoryId: salary, amount: usd(1000) }],
+    });
+    await tx({ type: "transfer", legs: transfer(loan, checking, 500) });
+    return {
+      workspaceId,
+      food,
+      groceries,
+      dining,
+      rent,
+      interest,
+      salary,
+      trip,
+    };
+  }
+  type World = Awaited<ReturnType<typeof seedWorld>>;
+
+  /** March's bucket, if any. */
+  async function march(
+    w: World,
+    dimension: CashFlowDimension,
+    extra: Pick<CashFlowQuery, "hiddenIds" | "tagIds" | "categoryId"> = {},
+  ) {
+    const res = await runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension,
+        ...WINDOW,
+        ...extra,
+      },
+      w.workspaceId,
+    );
+    return res.buckets.find((b) => b.period === "2026-03");
+  }
+  const everything = {
+    period: "2026-03",
+    expense: 90,
+    bill: 100,
+    loan: 260,
+    setAside: 50,
+  };
+
+  it("hides a subcategory, a category or a made-up row from every view", async () => {
+    const w = await seedWorld();
+    const outTop = (hiddenIds: string[]) => march(w, "outTop", { hiddenIds });
+
+    assert.deepEqual(await outTop([]), everything);
+    assert.deepEqual(await outTop([w.dining]), { ...everything, expense: 70 });
+    assert.deepEqual(await outTop([w.food]), { ...everything, expense: 40 });
+    // Hiding the interest doesn't make it principal.
+    assert.deepEqual(await outTop([w.interest]), {
+      ...everything,
+      expense: 50,
+    });
+    assert.deepEqual(await outTop([w.rent, LOAN_PRINCIPAL.id, SET_ASIDES.id]), {
+      period: "2026-03",
+      expense: 90,
+    });
+
+    // Drilled in, and in and net, too.
+    assert.deepEqual(
+      await march(w, "outExpensesByCategory", {
+        categoryId: w.food,
+        hiddenIds: [w.dining],
+      }),
+      { period: "2026-03", [w.groceries]: 30 },
+    );
+    for (const [dimension, hidden] of [
+      ["outLoans", LOAN_PRINCIPAL.id],
+      ["outSetAsides", SET_ASIDES.id],
+      ["outBills", w.rent],
+    ] as const) {
+      assert.equal(
+        await march(w, dimension, { hiddenIds: [hidden] }),
+        undefined,
+        dimension,
+      );
+    }
+    assert.deepEqual(
+      await march(w, "inTop", { hiddenIds: [LOAN_DISBURSEMENTS.id] }),
+      { period: "2026-03", [w.salary]: 1000 },
+    );
+    assert.deepEqual(
+      await march(w, "net", { hiddenIds: [w.food, LOAN_DISBURSEMENTS.id] }),
+      { period: "2026-03", in: 1000, out: -450, net: 550 },
+    );
+  });
+
+  it("keeps the picked tags' lines, a transfer's other side counting as untagged", async () => {
+    const w = await seedWorld();
+    const outTop = (tagIds: string[]) => march(w, "outTop", { tagIds });
+
+    assert.deepEqual(await outTop([w.trip]), {
+      period: "2026-03",
+      expense: 20,
+    });
+    assert.deepEqual(await outTop([UNTAGGED.id]), {
+      ...everything,
+      expense: 70,
+    });
+    assert.deepEqual(await outTop([w.trip, UNTAGGED.id]), everything);
+    assert.deepEqual(await march(w, "inTop", { tagIds: [UNTAGGED.id] }), {
+      period: "2026-03",
+      [LOAN_DISBURSEMENTS.id]: 500,
+      [w.salary]: 1000,
+    });
+    assert.equal(await march(w, "net", { tagIds: [] }), undefined);
+    // Both filters at once: the Trip line is Dining.
+    assert.equal(
+      await march(w, "net", { tagIds: [w.trip], hiddenIds: [w.dining] }),
+      undefined,
+    );
   });
 });

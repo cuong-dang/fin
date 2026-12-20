@@ -12,6 +12,18 @@ import { db, schema } from "../db/index.js";
 import { runCashFlow, runCategoryTag, runNetWorth } from "../lib/analytics.js";
 import { findOwned } from "../lib/authz.js";
 
+/** False if the tag filter names a tag the workspace doesn't have. */
+async function tagsOwned(
+  tagIds: readonly string[] | undefined,
+  workspaceId: string,
+): Promise<boolean> {
+  for (const id of tagIds ?? []) {
+    if (id === UNTAGGED.id) continue;
+    if (!(await findOwned(schema.tags, id, workspaceId))) return false;
+  }
+  return true;
+}
+
 export const analyticsRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
 
@@ -55,7 +67,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    * Every dimension reads one list of entries, `cashFlowEntries` in
    * lib/analytics.ts: the lines, and the transfers to and from loans
    * and set-asides, that move money on checking/savings and
-   * credit-card accounts.
+   * credit-card accounts, through the chart filters (`hiddenIds`,
+   * `tagIds`).
    */
   app.get("/cash-flow", async (req, reply): Promise<AnalyticsChartResponse> => {
     const params = cashFlowQuery.parse(req.query);
@@ -74,6 +87,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
           return reply.code(404).send({ error: "Account group not found" });
         }
       }
+    }
+    if (!(await tagsOwned(params.tagIds, req.auth.workspaceId))) {
+      return reply.code(400).send({ error: "Tag not found" });
     }
 
     return runCashFlow(params, req.auth.workspaceId);
@@ -98,8 +114,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    * soft-deleted, so their lines remain, and the chart shows them and
    * drills into them.
    *
-   * Optional `tagIds` filter: a UUID matches lines tagged with that
-   * tag; `UNTAGGED.id` matches untagged lines.
+   * The chart filters, `hiddenIds` and `tagIds`, narrow the lines at
+   * every level.
    *
    * Buckets use ids as keys (not names) so the client can robustly
    * track stacks even if names contain special chars.
@@ -131,12 +147,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
         }
       }
 
-      if (params.tagIds && params.tagIds.length > 0) {
-        for (const id of params.tagIds) {
-          if (id === UNTAGGED.id) continue;
-          const tag = await findOwned(schema.tags, id, req.auth.workspaceId);
-          if (!tag) return reply.code(400).send({ error: "Tag not found" });
-        }
+      if (!(await tagsOwned(params.tagIds, req.auth.workspaceId))) {
+        return reply.code(400).send({ error: "Tag not found" });
       }
 
       return runCategoryTag(params, req.auth.workspaceId);
