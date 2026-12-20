@@ -1,4 +1,4 @@
-import { ActionIcon, Popover, TextInput } from "@mantine/core";
+import { ActionIcon, Group, Input, Popover, TextInput } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import { Calculator } from "lucide-react";
 import { type KeyboardEvent, useEffect, useReducer, useRef } from "react";
@@ -45,6 +45,7 @@ export function MoneyField({
   value,
   onChange,
   required = true,
+  clearable = false,
   min,
   currency,
 }: {
@@ -53,6 +54,11 @@ export function MoneyField({
   value: string;
   onChange: (v: string) => void;
   required?: boolean;
+  /** Shows an ✕ that empties the field while it has a value. For an
+   *  optional field where blank means something of its own, such as
+   *  no goal or a variable amount. On a phone it's the only way back
+   *  to blank, since the keypad always commits a number. */
+  clearable?: boolean;
   /** Soft hint — surfaced as `min` for screen readers; native browser
    *  validation can't enforce it on a text input. Submit-time Zod
    *  on the server is the real gate. */
@@ -158,6 +164,7 @@ export function MoneyField({
   // invalid. Apply the pattern only when the displayed text is
   // already a plain money string.
   const showPattern = state.pendingOp === null && state.displayExpr === "";
+  const showClear = clearable && displayed !== "";
 
   return (
     <Popover
@@ -183,10 +190,32 @@ export function MoneyField({
           readOnly={isCoarsePointer}
           required={required}
           rightSection={
-            <ActionIcon aria-label="Open calculator" size="sm" onClick={toggle}>
-              <Calculator size={16} />
-            </ActionIcon>
+            <Group gap={2} wrap="nowrap">
+              {showClear && (
+                <Input.ClearButton
+                  aria-label="Clear"
+                  onClick={() => {
+                    dispatch({ kind: "clear" });
+                    close();
+                  }}
+                  // Keeps focus in the field, so typing carries on from
+                  // blank, as with Mantine's own Select clear button.
+                  onMouseDown={(e) => e.preventDefault()}
+                />
+              )}
+              <ActionIcon
+                aria-label="Open calculator"
+                size="sm"
+                onClick={toggle}
+              >
+                <Calculator size={16} />
+              </ActionIcon>
+            </Group>
           }
+          // The section fits one button by default (34px). The ✕ adds a
+          // button and the gap, so the text doesn't run under them and
+          // the calculator icon stays put.
+          rightSectionWidth={showClear ? 58 : undefined}
           style={isCoarsePointer ? { cursor: "pointer" } : undefined}
           type="text"
           value={displayed}

@@ -39,7 +39,7 @@ export const emptyLine = (): TransactionLineBody => ({
  *
  * `amountOptional` mirrors `MultiLineEditor` — for sub default lines
  * whose amount may vary per period, the field is rendered without the
- * required marker.
+ * required marker and with an ✕ to clear it back to blank.
  */
 export function SingleLineEditor({
   line,
@@ -70,6 +70,7 @@ export function SingleLineEditor({
         subcategoryId={line.subcategoryId!}
       />
       <MoneyField
+        clearable={amountOptional}
         label="Amount"
         min={0}
         required={!amountOptional}
@@ -102,8 +103,9 @@ export function SingleLineEditor({
  *
  * `amountOptional` is for loan-plan default lines: amounts vary per period
  * (amortizing loans), so the template records categorization but leaves the
- * amount blank. When set, individual amounts aren't required and the
- * running-total card is hidden (a sum of "may-be-blank" values is misleading).
+ * amount blank. When set, individual amounts aren't required (each gets
+ * an ✕ to clear it back to blank) and the running-total card is hidden
+ * (a sum of "may-be-blank" values is misleading).
  *
  * `summary` overrides the bottom summary card. The default is
  * `{ label: "Total", value: <Σ lines> }`. Loan-payment forms pass
@@ -165,6 +167,7 @@ export function MultiLineEditor({
               subcategoryId={line.subcategoryId!}
             />
             <MoneyField
+              clearable={amountOptional}
               label="Amount"
               min={0}
               required={!amountOptional}
