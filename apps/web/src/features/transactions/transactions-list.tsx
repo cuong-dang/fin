@@ -51,7 +51,7 @@ import { Check, ChevronDown, ChevronRight, GripVertical } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 
-import { categoryLabel, isPayment, primaryLabel } from "./tx-display";
+import { categoryLabel, displayShape, primaryLabel } from "./tx-display";
 
 export function TransactionsList({
   accountId,
@@ -456,75 +456,6 @@ function findDateOfId(
     if (txs.some((t) => t.id === id)) return date;
   }
   return undefined;
-}
-
-function displayShape(
-  tx: EnrichedTransaction,
-  filterAccountId: string | undefined,
-) {
-  if (filterAccountId) {
-    const leg = tx.legs.find((l) => l.accountId === filterAccountId);
-    if (leg) {
-      return {
-        amount: BigInt(leg.amount),
-        currency: leg.accountCurrency,
-        accountLabel: leg.accountName,
-      };
-    }
-  }
-  switch (tx.type) {
-    case "expense":
-    case "income": {
-      const total = tx.lines.reduce((s, l) => s + BigInt(l.amount), 0n);
-      return {
-        amount: tx.type === "expense" ? -total : total,
-        currency: tx.lines[0]?.currency ?? tx.legs[0]?.accountCurrency ?? "USD",
-        accountLabel: tx.legs[0]?.accountName ?? "",
-      };
-    }
-    case "transfer": {
-      const outLeg = tx.legs.find((l) => BigInt(l.amount) < 0n);
-      const inLeg = tx.legs.find((l) => BigInt(l.amount) > 0n);
-      if (!outLeg || !inLeg) {
-        throw new Error(`Invariant: transfer ${tx.id} missing in/out leg`);
-      }
-      // Use |outLeg| (cash leaving the source) so loan payments display the
-      // total cash motion ($99) rather than just the principal portion that
-      // landed at the destination ($89). For pure transfers (no lines)
-      // |outLeg| === inLeg, so this is a no-op in the common case.
-      //
-      // Payments (to a CC, a loan or a set-aside): the destination is the
-      // "subject" (handled by primaryLabel as "{name} payment"), so meta
-      // only needs to show the source. For pure transfers, show the full
-      // source → destination flow.
-      return {
-        amount: -BigInt(outLeg.amount),
-        currency: outLeg.accountCurrency,
-        accountLabel: isPayment(inLeg)
-          ? outLeg.accountName
-          : `${outLeg.accountName} → ${inLeg.accountName}`,
-      };
-    }
-    case "adjustment": {
-      const leg = tx.legs[0];
-      return {
-        amount: BigInt(leg?.amount ?? "0"),
-        currency: leg?.accountCurrency ?? "USD",
-        accountLabel: leg?.accountName ?? "",
-      };
-    }
-    case "refund": {
-      // Refund is income-shaped on the wire: a single positive leg
-      // on the receiving account, with positive lines mirroring the
-      // original's categories. Display as the leg's positive amount.
-      const total = tx.lines.reduce((s, l) => s + BigInt(l.amount), 0n);
-      return {
-        amount: total,
-        currency: tx.lines[0]?.currency ?? tx.legs[0]?.accountCurrency ?? "USD",
-        accountLabel: tx.legs[0]?.accountName ?? "",
-      };
-    }
-  }
 }
 
 function amountColor(tx: EnrichedTransaction, amount: bigint): string {
