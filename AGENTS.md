@@ -123,10 +123,11 @@ Transfer from, Transfer to and Payment from pickers pass `picker`:
 they list the accounts ticked for it in Settings › Account pickers,
 then "Show all accounts". Refunds use the Expense list. Payment from
 is the Payment tab's source for cards, loans and bills alike, and the
-list for a card's, loan's or bill's default pay-from. Only the pickers
-for which card or loan to pay go by account type, and they pass no
-`picker`. Any active account can be ticked anywhere. Archived accounts
-are left out of every picker except as the current value.
+list for a card's, loan's, set-aside's or bill's default pay-from.
+Only the pickers for which card or loan to pay go by account type, and
+they pass no `picker`. Any active account can be ticked anywhere.
+Archived accounts are left out of every picker except as the current
+value.
 
 Ticks live in `account_pickers`, shared across the workspace. New
 accounts start ticked by type (`defaultPickers` in

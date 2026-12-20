@@ -19,6 +19,7 @@ import {
   Box,
   Divider,
   Group,
+  type MantineColor,
   NavLink,
   Progress,
   ScrollArea,
@@ -29,8 +30,10 @@ import {
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ChevronDown, ChevronRight, CircleOff } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+
+import { percentOf, periodsLeft } from "./account-hints";
 
 /**
  * Accounts panel rendered inside the AppLayout's navbar.
@@ -179,6 +182,7 @@ function AccountItem({
   const hasPending = present !== available;
   const isCc = account.type === "credit_card";
   const isLoan = account.type === "loan";
+  const isSetAside = account.type === "set_aside";
 
   const nameRow = (
     <Group>
@@ -223,6 +227,14 @@ function AccountItem({
         />
       </Stack>
     );
+  } else if (isSetAside) {
+    // Posted balance, like a loan's: a pending deposit isn't there yet.
+    label = (
+      <Stack gap={0}>
+        {nameRow}
+        <SetAsideHint account={account} balance={present} />
+      </Stack>
+    );
   }
 
   return (
@@ -247,6 +259,36 @@ function AccountItem({
   );
 }
 
+/** The dimmed line under an account's name. */
+function Hint({ children }: { children: ReactNode }) {
+  return (
+    <Text c="dimmed" ff="monospace" size="xs">
+      {children}
+    </Text>
+  );
+}
+
+/**
+ * A bar under an account's name, over its hint: a card's credit left,
+ * or a set-aside's progress to its goal. `value` is a percentage.
+ */
+function AccountBar({
+  value,
+  color,
+  hint,
+}: {
+  value: number;
+  color?: MantineColor;
+  hint: ReactNode;
+}) {
+  return (
+    <Stack gap={0}>
+      <Progress {...(color && { color })} size="sm" value={value} />
+      <Hint>{hint}</Hint>
+    </Stack>
+  );
+}
+
 function CreditLimitBar({
   creditLimit,
   limitRemaining,
@@ -256,22 +298,61 @@ function CreditLimitBar({
   limitRemaining: bigint;
   currency: string;
 }) {
-  // limitRemaining can go negative (over-limit); clamp display only.
-  const clamped = limitRemaining < 0n ? 0n : limitRemaining;
-  const pctRemaining =
-    creditLimit > 0n ? Number((clamped * 100n) / creditLimit) : 0;
+  // limitRemaining can go negative (over-limit); the bar stops at empty.
+  const pctRemaining = percentOf(limitRemaining, creditLimit);
+  // A warning as credit runs low.
   const color =
     pctRemaining >= 75 ? "teal" : pctRemaining >= 50 ? "yellow" : "red";
 
   return (
-    <Stack gap={0}>
-      <Progress color={color} size="sm" value={pctRemaining} />
-      <Text c="dimmed" ff="monospace" size="xs">
-        {formatMoney(limitRemaining, currency)} of{" "}
-        {formatMoney(creditLimit, currency)} left
-      </Text>
-    </Stack>
+    <AccountBar
+      color={color}
+      hint={`${formatMoney(limitRemaining, currency)} of ${formatMoney(creditLimit, currency)} left`}
+      value={pctRemaining}
+    />
   );
+}
+
+/**
+ * A set-aside's plan. With a goal: a bar toward it, over the deposits
+ * left if there's an amount per period, or how much is there so far.
+ * Without one: the amount per period, if set.
+ */
+function SetAsideHint({
+  account,
+  balance,
+}: {
+  account: Account;
+  balance: bigint;
+}) {
+  const plan = account.setAside;
+  if (!plan) throw new Error(`Invariant: set-aside ${account.id} has no plan`);
+  const { currency } = account;
+
+  let perPeriod: string | null = null;
+  if (plan.amountPerPeriod !== null) {
+    if (plan.frequency === null) {
+      throw new Error(
+        `Invariant: set-aside ${account.id} has an amount but no frequency`,
+      );
+    }
+    perPeriod = `${formatMoney(BigInt(plan.amountPerPeriod), currency)}${FREQUENCY_SUFFIX[plan.frequency]}`;
+  }
+
+  if (plan.goal === null) {
+    return perPeriod === null ? null : <Hint>{perPeriod}</Hint>;
+  }
+  const goal = BigInt(plan.goal);
+  let hint: string;
+  if (balance >= goal) {
+    hint = "Goal reached";
+  } else if (plan.amountPerPeriod !== null) {
+    const left = periodsLeft(goal - balance, BigInt(plan.amountPerPeriod));
+    hint = `~${left} left · ${perPeriod}`;
+  } else {
+    hint = `${formatMoney(balance, currency)} of ${formatMoney(goal, currency)}`;
+  }
+  return <AccountBar hint={hint} value={percentOf(balance, goal)} />;
 }
 
 function LoanRemainingHint({
@@ -296,27 +377,18 @@ function LoanRemainingHint({
   if (balance >= 0n) {
     return (
       <Group>
-        <Text c="dimmed" ff="monospace" size="xs">
-          Paid off
-        </Text>
+        <Hint>Paid off</Hint>
         <ArchiveLoanButton accountId={accountId} accountName={accountName} />
       </Group>
     );
   }
 
-  const debt = -balance;
-  // ceil(debt / amountPerPeriod), with a 1-cent tolerance: amortizing
-  // loans' final installment commonly absorbs sub-cent rounding, so a
-  // penny over a clean multiple is the same payment count, not one
-  // more (e.g. $10.01 with $10/mo = 1 left, not 2).
-  const remainder = debt % amountPerPeriod;
-  const base = debt / amountPerPeriod;
-  const remaining = remainder <= 1n ? (base === 0n ? 1n : base) : base + 1n;
+  const remaining = periodsLeft(-balance, amountPerPeriod);
   return (
-    <Text c="dimmed" ff="monospace" size="xs">
+    <Hint>
       ~{Number(remaining)} left · {formatMoney(amountPerPeriod, currency)}
       {FREQUENCY_SUFFIX[frequency]}
-    </Text>
+    </Hint>
   );
 }
 
