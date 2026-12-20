@@ -1929,7 +1929,7 @@ describe("runCashFlow — set-asides", () => {
    *
    * April: $400 into escrow; a $300 trip on the card, paid off with
    * $300 back from the vacation fund; $100 from escrow to the
-   * mortgage. Plus a deposit that's still pending.
+   * mortgage, $20 of it interest. Plus a deposit that's still pending.
    */
   async function seedWorld() {
     const { workspaceId, userId } = await seedWorkspaceAndUser();
@@ -1953,6 +1953,11 @@ describe("runCashFlow — set-asides", () => {
       "expense",
     );
     const travel = await seedCategory(workspaceId, "Travel", "expense");
+    const mortgageInterest = await seedCategory(
+      workspaceId,
+      "Mortgage interest",
+      "expense",
+    );
 
     const transfer = (
       date: string | null,
@@ -2010,7 +2015,17 @@ describe("runCashFlow — set-asides", () => {
       lines: [{ categoryId: travel, amount: usd(300) }],
     });
     await transfer("2026-04-12", vacation, card, 300);
-    await transfer("2026-04-20", escrow, mortgage, 100);
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-04-20",
+      type: "transfer",
+      legs: [
+        { accountId: escrow, amount: -usd(100) },
+        { accountId: mortgage, amount: usd(80) },
+      ],
+      lines: [{ categoryId: mortgageInterest, amount: usd(20) }],
+    });
     await transfer(null, checking, escrow, 999);
 
     return {
@@ -2021,6 +2036,7 @@ describe("runCashFlow — set-asides", () => {
       salary,
       propertyTax,
       travel,
+      mortgageInterest,
     };
   }
 
@@ -2102,12 +2118,13 @@ describe("runCashFlow — set-asides", () => {
   it("leaves out what happens on a set-aside, which the category charts count", async () => {
     const w = await seedWorld();
 
-    // Escrow's interest isn't cash in; its tax and the move to the
-    // mortgage aren't cash out (outTop above has no March expense).
+    // Escrow's interest isn't cash in, and its tax isn't cash out
+    // (outTop above has no March expense), nor is its payment to the
+    // mortgage (see below). The category charts count the tax and the
+    // payment's interest.
     assert.deepEqual((await run(w.workspaceId, "inTop")).buckets, [
       { period: "2026-03", [w.salary]: 3000 },
     ]);
-    assert.deepEqual((await run(w.workspaceId, "outLoans")).buckets, []);
 
     const spending = await runCategoryTag(
       {
@@ -2120,8 +2137,34 @@ describe("runCashFlow — set-asides", () => {
     );
     assert.deepEqual(spending.buckets, [
       { period: "2026-03", [w.propertyTax]: 1200 },
-      { period: "2026-04", [w.travel]: 300 },
+      { period: "2026-04", [w.mortgageInterest]: 20, [w.travel]: 300 },
     ]);
+  });
+
+  it("doesn't count a loan payment from a set-aside, which counted going in", async () => {
+    const w = await seedWorld();
+    const april = async (dimension: CashFlowDimension) =>
+      (await run(w.workspaceId, dimension)).buckets.find(
+        (b) => b.period === "2026-04",
+      );
+
+    // April's $100 from escrow to the mortgage, $20 of it interest,
+    // touches no everyday account: that money counted as out when it
+    // went into escrow. So Out has no loan stack and no expense but
+    // the trip, and Net's out stays $400: the $400 into escrow and the
+    // $300 trip, less the $300 back.
+    assert.deepEqual(await april("outTop"), {
+      period: "2026-04",
+      expense: 300,
+      setAside: 100,
+    });
+    assert.deepEqual(await april("net"), {
+      period: "2026-04",
+      in: 0,
+      out: -400,
+      net: -400,
+    });
+    assert.deepEqual((await run(w.workspaceId, "outLoans")).buckets, []);
   });
 
   it("adds up to the same total weekly as monthly", async () => {

@@ -220,8 +220,11 @@ type EntryDirection = "out" | "in";
  * So in less out is what the everyday accounts gained, but for
  * adjustments, which have no lines. A transfer between everyday
  * accounts, such as a card payment, has no other side to count: only
- * its lines count, the part of it that didn't arrive. Scoped to the
- * query's workspace, currency, window and account groups.
+ * its lines count, the part of it that didn't arrive. A loan payment
+ * from a set-aside touches no everyday account, so none of it counts,
+ * its lines included: that money counted as out when it went into the
+ * set-aside. Scoped to the query's workspace, currency, window and
+ * account groups.
  */
 function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
   const { currency, start, end, accountGroupIds } = params;
