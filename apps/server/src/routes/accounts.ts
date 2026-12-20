@@ -660,7 +660,8 @@ async function validateCcFields(
 /**
  * A set-aside's plan as account columns, parsed into minor units. Every
  * other type gets nulls, so a write always sets all three. The schema
- * already makes the amount and the frequency come together.
+ * already makes the amount and the frequency come together, and reads
+ * a zero amount or goal as not set, so only negative ones get here.
  */
 function setAsideColumns(
   body: CreateAccountBody | UpdateAccountBody,

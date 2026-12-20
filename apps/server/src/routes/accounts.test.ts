@@ -402,14 +402,12 @@ describe("set-aside accounts", () => {
     });
   });
 
-  it("refuses half a plan, and amounts that aren't positive", async () => {
+  it("refuses half a plan, and negative amounts", async () => {
     const w = await world();
     for (const setAside of [
       { amountPerPeriod: "400.00" },
       { frequency: "monthly" },
-      { amountPerPeriod: "0", frequency: "monthly" },
       { amountPerPeriod: "-400", frequency: "monthly" },
-      { goal: "0" },
       { goal: "-3000" },
     ]) {
       const res = await w.create("Escrow", setAside);
@@ -419,6 +417,53 @@ describe("set-aside accounts", () => {
         `${JSON.stringify(setAside)}: ${res.body}`,
       );
     }
+  });
+
+  it("reads a zero amount or goal as not set, which is how a phone clears one", async () => {
+    const w = await world();
+    const created = await w.create("Escrow", {
+      amountPerPeriod: "400.00",
+      frequency: "monthly",
+      goal: "0",
+    });
+    assert.equal(created.statusCode, 201, created.body);
+    const escrow = created.json<{ id: string }>().id;
+    assert.deepEqual(await w.plan(escrow), {
+      amountPerPeriod: "40000",
+      frequency: "monthly",
+      goal: null,
+    });
+
+    // The keypad commits "0.00" once cleared. The form still sends the
+    // frequency, which goes with the amount.
+    const update = (setAside: Record<string, unknown>) =>
+      w.update(escrow, { type: "set_aside", name: "Escrow", setAside });
+    let res = await update({
+      amountPerPeriod: "400.00",
+      frequency: "monthly",
+      goal: "5000",
+    });
+    assert.equal(res.statusCode, 204, res.body);
+    res = await update({
+      amountPerPeriod: "0.00",
+      frequency: "monthly",
+      goal: "0.00",
+    });
+    assert.equal(res.statusCode, 204, res.body);
+    assert.deepEqual(await w.plan(escrow), {
+      amountPerPeriod: null,
+      frequency: null,
+      goal: null,
+    });
+
+    // A zero amount with no frequency, as before one is picked.
+    res = await update({ amountPerPeriod: "0", goal: "5000" });
+    assert.equal(res.statusCode, 204, res.body);
+    assert.deepEqual(await w.plan(escrow), {
+      amountPerPeriod: null,
+      frequency: null,
+      goal: "500000",
+    });
   });
 
   it("rewrites the plan as a whole, and keeps the type it was created with", async () => {
