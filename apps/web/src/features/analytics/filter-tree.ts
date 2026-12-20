@@ -133,9 +133,9 @@ export function checkedLeaves(
 /**
  * The hidden ids once the tree's checked leaves are `checked`: each
  * row left unchecked, except that a category with none of its
- * subcategories checked hides by its own id, which takes its lines
- * with no subcategory too. Hidden ids that aren't the tree's, such as
- * another view's, stay hidden.
+ * subcategories checked hides by its own id, which also takes any
+ * subcategory it gets later. Hidden ids that aren't the tree's, such
+ * as another view's, stay hidden.
  */
 export function hiddenAfter(
   tree: readonly FilterNode[],

@@ -24,7 +24,6 @@ import {
   type CashFlowQuery,
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
-  NO_SUBCATEGORY,
   OUT_STACKS,
   SET_ASIDES,
   UNTAGGED,
@@ -681,6 +680,7 @@ describe("runCashFlow — a transfer's lines", () => {
       type: "loan",
     });
     const fees = await seedCategory(workspaceId, "Fees", "expense");
+    const bank = await seedSubcategory(fees, "Bank");
 
     // $100 from checking to savings less a $5 wire fee: savings gets
     // $95, so the fee is what the everyday accounts lost.
@@ -693,7 +693,7 @@ describe("runCashFlow — a transfer's lines", () => {
         { accountId: checking, amount: -usd(100) },
         { accountId: savings, amount: usd(95) },
       ],
-      lines: [{ categoryId: fees, amount: usd(5) }],
+      lines: [{ categoryId: fees, subcategoryId: bank, amount: usd(5) }],
     });
     // $1000 from a loan less a $50 origination fee: checking gets $950.
     // The fee was added to the loan, so it counts as the loan is paid.
@@ -706,7 +706,7 @@ describe("runCashFlow — a transfer's lines", () => {
         { accountId: loan, amount: -usd(1000) },
         { accountId: checking, amount: usd(950) },
       ],
-      lines: [{ categoryId: fees, amount: usd(50) }],
+      lines: [{ categoryId: fees, subcategoryId: bank, amount: usd(50) }],
     });
 
     const run = (dimension: CashFlowDimension, categoryId?: string) =>
@@ -728,7 +728,7 @@ describe("runCashFlow — a transfer's lines", () => {
       { period: "2026-03", [fees]: 5 },
     ]);
     assert.deepEqual((await run("outExpensesByCategory", fees)).buckets, [
-      { period: "2026-03", [NO_SUBCATEGORY.id]: 5 },
+      { period: "2026-03", [bank]: 5 },
     ]);
     assert.deepEqual((await run("net")).buckets, [
       { period: "2026-03", in: 950, out: -5, net: 945 },
@@ -1125,52 +1125,6 @@ describe("runCashFlow — drill into one expense category (outExpensesByCategory
     assert.equal(march[meat], 35);
     assert.equal(april[produce], 15);
     assert.equal(april[meat], undefined);
-  });
-
-  it("puts lines with no subcategory under (No subcategory), apart from one named Other", async () => {
-    const { workspaceId, userId } = await seedWorkspaceAndUser();
-    const groupId = await seedAccountGroup(workspaceId);
-    const checking = await seedAccount({
-      workspaceId,
-      accountGroupId: groupId,
-      name: "Checking",
-      type: "checking_savings",
-    });
-    const groceries = await seedCategory(workspaceId, "Groceries", "expense");
-    const other = await seedSubcategory(groceries, "Other");
-
-    await seedTransaction({
-      workspaceId,
-      userId,
-      date: "2026-03-05",
-      type: "expense",
-      legs: [{ accountId: checking, amount: -usd(20) }],
-      lines: [{ categoryId: groceries, amount: usd(20) }],
-    });
-    await seedTransaction({
-      workspaceId,
-      userId,
-      date: "2026-03-18",
-      type: "expense",
-      legs: [{ accountId: checking, amount: -usd(35) }],
-      lines: [{ categoryId: groceries, subcategoryId: other, amount: usd(35) }],
-    });
-
-    const res = await runCashFlow(
-      {
-        granularity: "monthly",
-        currency: "USD",
-        dimension: "outExpensesByCategory",
-        categoryId: groceries,
-        ...WINDOW,
-      },
-      workspaceId,
-    );
-
-    assert.deepEqual(res.items, [NO_SUBCATEGORY, { id: other, name: "Other" }]);
-    assert.deepEqual(res.buckets, [
-      { period: "2026-03", [NO_SUBCATEGORY.id]: 20, [other]: 35 },
-    ]);
   });
 });
 
@@ -1795,6 +1749,7 @@ describe("runCashFlow — the filter's tree (net, row by row)", () => {
       type: "loan",
     });
     const salary = await seedCategory(workspaceId, "Salary", "income");
+    const pay = await seedSubcategory(salary, "Pay");
     const cashback = await seedCategory(workspaceId, "Cashback", "income");
     const groceries = await seedCategory(workspaceId, "Groceries", "expense");
 
@@ -1806,7 +1761,7 @@ describe("runCashFlow — the filter's tree (net, row by row)", () => {
       date: "2026-03-01",
       type: "income",
       legs: [{ accountId: checking, amount: usd(1000) }],
-      lines: [{ categoryId: salary, amount: usd(1000) }],
+      lines: [{ categoryId: salary, subcategoryId: pay, amount: usd(1000) }],
     });
     await seedTransaction({
       workspaceId,
@@ -1834,7 +1789,7 @@ describe("runCashFlow — the filter's tree (net, row by row)", () => {
       date: "2026-03-14",
       type: "income",
       legs: [{ accountId: loan, amount: usd(50) }],
-      lines: [{ categoryId: salary, amount: usd(50) }],
+      lines: [{ categoryId: salary, subcategoryId: pay, amount: usd(50) }],
     });
     await seedTransaction({
       workspaceId,
@@ -1870,7 +1825,7 @@ describe("runCashFlow — the filter's tree (net, row by row)", () => {
       date: "2026-04-01",
       type: "income",
       legs: [{ accountId: checking, amount: usd(1000) }],
-      lines: [{ categoryId: salary, amount: usd(1000) }],
+      lines: [{ categoryId: salary, subcategoryId: pay, amount: usd(1000) }],
     });
 
     const res = await run(workspaceId, "inTop");
@@ -1916,8 +1871,8 @@ describe("runCashFlow — the filter's tree (net, row by row)", () => {
       workspaceId,
     );
     assert.deepEqual(salaryDrill.buckets, [
-      { period: "2026-03", [NO_SUBCATEGORY.id]: 1000 },
-      { period: "2026-04", [NO_SUBCATEGORY.id]: 1000 },
+      { period: "2026-03", [pay]: 1000 },
+      { period: "2026-04", [pay]: 1000 },
     ]);
   });
 });

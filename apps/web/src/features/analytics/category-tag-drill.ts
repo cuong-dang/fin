@@ -1,4 +1,8 @@
-import type { CategoryChartDirection, CategoryWithSubs } from "@fin/schemas";
+import type {
+  CategoryChartDirection,
+  CategoryWithSubs,
+  ChartItem,
+} from "@fin/schemas";
 
 // Two drill levels, mirroring cash-flow's category branch: a
 // category, then optionally one subcategory beneath it.
@@ -7,11 +11,25 @@ export type DrillSeg =
   | { kind: "subcategory"; id: string; label: string };
 
 /**
+ * Whether a chart drills into category `id`: only one with
+ * subcategories, since each of its lines has one to go under (the
+ * server's `resolveCategory`). A category without them has nothing
+ * under it to show.
+ */
+export function canDrillInto(
+  categories: readonly CategoryWithSubs[],
+  id: string,
+): boolean {
+  return categories.some((c) => c.id === id && c.subcategories.length > 0);
+}
+
+/**
  * The drill a saved path of ids (a category, then optionally one of
  * its subcategories) leads to in `categories`. The path stops at the
  * first id that isn't there (a category must also be of `direction`'s
- * kind), so the chart opens at the deepest level that's left. Labels
- * come from `categories`, so renames show up.
+ * kind, and have subcategories), so the chart opens at the deepest
+ * level that's left. Labels come from `categories`, so renames show
+ * up.
  */
 export function resolveDrill(
   path: readonly string[],
@@ -22,7 +40,7 @@ export function resolveDrill(
   const category = categories.find(
     (c) => c.id === categoryId && c.kind === direction,
   );
-  if (!category) return [];
+  if (!category || !canDrillInto(categories, category.id)) return [];
   const categorySeg: DrillSeg = {
     kind: "category",
     id: category.id,
@@ -36,4 +54,27 @@ export function resolveDrill(
     categorySeg,
     { kind: "subcategory", id: subcategory.id, label: subcategory.name },
   ];
+}
+
+/**
+ * Items offered as the next drill target at the current depth:
+ *
+ *   depth 0 (top)            → a category with subcategories
+ *   depth 1 (category drill) → a subcategory
+ *   depth 2 (subcategory)    → leaf, no further drill
+ */
+export function drillableItems(
+  drill: readonly DrillSeg[],
+  items: readonly ChartItem[],
+  categories: readonly CategoryWithSubs[],
+): DrillSeg[] {
+  if (drill.length === 0) {
+    return items
+      .filter((i) => canDrillInto(categories, i.id))
+      .map((i) => ({ kind: "category", id: i.id, label: i.name }));
+  }
+  if (drill.length === 1) {
+    return items.map((i) => ({ kind: "subcategory", id: i.id, label: i.name }));
+  }
+  return [];
 }

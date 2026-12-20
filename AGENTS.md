@@ -107,6 +107,13 @@ regardless of viewer tz.
   [apps/server/src/lib/effective-date.ts]. So the original must stay
   posted: only completed expenses can be refunded, and an expense with
   refunds can't go back to pending (both 422).
+- A line has a subcategory exactly when its category has
+  subcategories, deleted ones included. `resolveCategory` in
+  [apps/server/src/lib/categories-resolve.ts] holds it for every line,
+  a bill's or loan's default ones too. So a category that transactions
+  use can't get its first subcategory, and a category can't lose its
+  last live one (both 422). Charts drill only into categories with
+  subcategories, and every line there has one.
 - Leg currency derives from the account. Line currency is stored per
   line but always matches the account today. A transfer carries one
   amount, so transfers between currencies are refused until it carries
@@ -215,6 +222,12 @@ transaction ${id} has no legs")`.
   APIs, `useQuery` data that's genuinely undefined during loading.
 - Non-null assertions (`x!`) are a compact form of this pattern when
   preceded by an explicit throw that establishes the invariant.
+
+A refusal the user should see, thrown where there's no `reply` (in a
+write helper), is an `HttpError(status, message)` from
+[apps/server/src/lib/http-error.ts]: the error handler sends a 4xx
+error's message as is. Anything else thrown becomes a 500 "Internal
+error".
 
 ## Style
 

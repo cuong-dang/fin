@@ -2,11 +2,11 @@ import type { CategoryChartDirection, ChartItem } from "@fin/schemas";
 import { Group, SegmentedControl } from "@mantine/core";
 import type { ReactNode } from "react";
 
+import { drillableItems } from "./category-tag-drill";
 import {
   type CategoryTagState,
   DIRECTION_LABEL,
   DIRECTION_OPTIONS,
-  drillableItems,
 } from "./category-tag-state";
 import { ChartFilterPanel } from "./chart-filter-panel";
 import { DrillRow } from "./drill-row";
@@ -27,7 +27,7 @@ export function CategoryTagHeader({
   /** The chart's items at the current level, to drill into. */
   items: ChartItem[];
 }) {
-  const drillable = drillableItems(state.drill, items);
+  const drillable = drillableItems(state.drill, items, state.categories);
 
   return (
     <>

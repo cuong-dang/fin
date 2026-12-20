@@ -1,6 +1,8 @@
 import {
   type AnalyticsChartResponse,
+  type CashFlowDimension,
   cashFlowQuery,
+  type CategoryKind,
   categoryTagQuery,
   netWorthQuery,
   UNTAGGED,
@@ -11,6 +13,59 @@ import type { FastifyPluginAsync } from "fastify";
 import { db, schema } from "../db/index.js";
 import { runCashFlow, runCategoryTag, runNetWorth } from "../lib/analytics.js";
 import { findOwned } from "../lib/authz.js";
+import { HttpError } from "../lib/http-error.js";
+
+/**
+ * Refuses a drill into a category the chart can't drill into. It must
+ * be the workspace's, deleted ones too (their lines still count), of
+ * `kind`, and have subcategories, which every line in it then has (see
+ * `resolveCategory`). A drilled subcategory must be one of them.
+ */
+async function checkDrill(
+  drill: {
+    categoryId?: string | undefined;
+    subcategoryId?: string | undefined;
+  },
+  kind: CategoryKind,
+  workspaceId: string,
+): Promise<void> {
+  if (!drill.categoryId) {
+    throw new HttpError(400, "categoryId required for drilling");
+  }
+  // Not `findOwned`, which skips deleted rows.
+  const [category] = await db
+    .select({ kind: schema.categories.kind })
+    .from(schema.categories)
+    .where(
+      and(
+        eq(schema.categories.id, drill.categoryId),
+        eq(schema.categories.workspaceId, workspaceId),
+      ),
+    );
+  if (!category) throw new HttpError(400, "Category not found");
+  if (category.kind !== kind) {
+    throw new HttpError(400, `Category must be ${kind}-kind`);
+  }
+  const subcategories = await db
+    .select({ id: schema.subcategories.id })
+    .from(schema.subcategories)
+    .where(eq(schema.subcategories.categoryId, drill.categoryId));
+  if (subcategories.length === 0) {
+    throw new HttpError(400, "Category has no subcategories to drill into");
+  }
+  if (
+    drill.subcategoryId &&
+    !subcategories.some((s) => s.id === drill.subcategoryId)
+  ) {
+    throw new HttpError(400, "Subcategory not found");
+  }
+}
+
+/** The kind of category each of cash flow's drills goes into. */
+const CASH_FLOW_DRILL_KIND: Partial<Record<CashFlowDimension, CategoryKind>> = {
+  outExpensesByCategory: "expense",
+  inByCategory: "income",
+};
 
 /** False if the tag filter names a tag the workspace doesn't have. */
 async function tagsOwned(
@@ -38,8 +93,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *     set-asides, less money moved back).
    *   - outExpenses: the expense stack, by category.
    *   - outExpensesByCategory: one category's subcategory breakdown
-   *     (requires `categoryId`). With `subcategoryId`, restricted to
-   *     that one subcategory (single series).
+   *     (requires `categoryId`, a category with subcategories). With
+   *     `subcategoryId`, restricted to that one subcategory (single
+   *     series).
    *   - outLoans: the loan stack, per loan account. With `loanId`,
    *     restricted to one loan (single series).
    *   - outSetAsides: the set-aside stack, per set-aside. With
@@ -54,8 +110,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *   - inTop: all of in by income category, plus loan disbursements
    *     as one item. Adds up to net's `in`.
    *   - inByCategory: a single income category broken down by
-   *     subcategory (requires `categoryId`). With `subcategoryId`,
-   *     restricted to that one subcategory (single series).
+   *     subcategory (requires `categoryId`, a category with
+   *     subcategories). With `subcategoryId`, restricted to that one
+   *     subcategory (single series).
    *
    * **net**
    *   - net: per period, `in`, `out` (signed negative) and their sum,
@@ -69,6 +126,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    */
   app.get("/cash-flow", async (req, reply): Promise<AnalyticsChartResponse> => {
     const params = cashFlowQuery.parse(req.query);
+    const drillKind = CASH_FLOW_DRILL_KIND[params.dimension];
+    if (drillKind) await checkDrill(params, drillKind, req.auth.workspaceId);
     if (!(await tagsOwned(params.tagIds, req.auth.workspaceId))) {
       return reply.code(400).send({ error: "Tag not found" });
     }
@@ -84,9 +143,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    * Drill levels (mirrors cash-flow's category branch):
    *   - default: GROUP BY category — stacks are top-level categories
    *     of the chosen `direction` (expense or income).
-   *   - `categoryId` set: GROUP BY subcategory, filtered to that
-   *     category's lines. Lines with no subcategory roll up under
-   *     `NO_SUBCATEGORY`.
+   *   - `categoryId` set, a category with subcategories: GROUP BY
+   *     subcategory, filtered to that category's lines, which all have
+   *     one.
    *   - `subcategoryId` set (with `categoryId`): leaf — a single
    *     series for that one subcategory.
    *
@@ -104,29 +163,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
     "/category-tag",
     async (req, reply): Promise<AnalyticsChartResponse> => {
       const params = categoryTagQuery.parse(req.query);
-
       if (params.categoryId) {
-        // Not `findOwned`, which skips deleted rows: a deleted category
-        // can be drilled into too (see above).
-        const [cat] = await db
-          .select({ kind: schema.categories.kind })
-          .from(schema.categories)
-          .where(
-            and(
-              eq(schema.categories.id, params.categoryId),
-              eq(schema.categories.workspaceId, req.auth.workspaceId),
-            ),
-          );
-        if (!cat) {
-          return reply.code(400).send({ error: "Category not found" });
-        }
-        if (cat.kind !== params.direction) {
-          return reply.code(400).send({
-            error: `Category must be ${params.direction}-kind`,
-          });
-        }
+        await checkDrill(params, params.direction, req.auth.workspaceId);
       }
-
       if (!(await tagsOwned(params.tagIds, req.auth.workspaceId))) {
         return reply.code(400).send({ error: "Tag not found" });
       }

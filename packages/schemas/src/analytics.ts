@@ -32,16 +32,9 @@ const queryArray = <T extends z.ZodTypeAny>(item: T) =>
 
 // ─── Made-up rows ─────────────────────────────────────────────────────────
 
-// The rows the charts make up for money with no real category,
-// subcategory or tag to go under. Their names are in parentheses, so
-// none reads as a real one of the same name, such as a subcategory
-// called "Other".
-
-/** A category's lines with no subcategory, when drilled into it. */
-export const NO_SUBCATEGORY = {
-  id: "__none__",
-  name: "(No subcategory)",
-} as const satisfies ChartItem;
+// The rows the charts make up for money with no real category or tag
+// to go under. Their names are in parentheses, so none reads as a real
+// one of the same name, such as a category called "Loan principal".
 
 /** The tag filter's value for lines with no tags. Not a chart item. */
 export const UNTAGGED = { id: "__none__", name: "(Untagged)" } as const;
@@ -66,22 +59,6 @@ export const SET_ASIDES = {
   id: "setAsides",
   name: "(Set-aside)",
 } as const satisfies ChartItem;
-
-/** Every made-up row, for naming one by its id. */
-export const MADE_UP_ITEMS: readonly ChartItem[] = [
-  NO_SUBCATEGORY,
-  LOAN_PRINCIPAL,
-  LOAN_DISBURSEMENTS,
-  SET_ASIDES,
-];
-
-/**
- * True for a chart's made-up row. There's nothing to drill into: its
- * id names no category, subcategory, bill or account.
- */
-export function isMadeUpItem(item: ChartItem): boolean {
-  return MADE_UP_ITEMS.some((m) => m.id === item.id);
-}
 
 // ─── Chart filters ────────────────────────────────────────────────────────
 
@@ -205,7 +182,7 @@ export const cashFlowQuery = baseChartQuery.extend({
   dimension: cashFlowDimension,
   // Drill filters. The client only sends each one with its compatible
   // dimension; the server treats illegal combos as a no-op.
-  // - categoryId     : required for `outExpensesByCategory` and `inByCategory`.
+  // - categoryId     : required for `outExpensesByCategory` and `inByCategory`; a category with subcategories.
   // - subcategoryId  : restricts the above to one subcategory (leaf, single series).
   // - billType       : required for `outBillsByType`.
   // - billId         : restricts `outBillsByType` to one specific bill (leaf, single series).
@@ -238,9 +215,8 @@ export type CategoryChartDirection = z.infer<typeof categoryChartDirection>;
  *
  * Drill levels mirror cash-flow's category branch:
  *   - top              → stacked by category (of the chosen kind).
- *   - `categoryId` set → drilled into one category, stacked by
- *     subcategory; lines with no subcategory roll up under
- *     `NO_SUBCATEGORY`.
+ *   - `categoryId` set → drilled into one category with
+ *     subcategories, stacked by them: each of its lines has one.
  *   - `subcategoryId` set (along with `categoryId`) → leaf: a single
  *     series for that one subcategory.
  *
@@ -290,8 +266,7 @@ export type AnalyticsChartResponse = {
  * - `id`   — wire key. Doubles as the column name on each
  *   `ChartBucket`, so the client reads its values via `bucket[id]`,
  *   and as Mantine's `series.name` (its internal data-key). A made-up
- *   row, such as `NO_SUBCATEGORY`, has one too; `isMadeUpItem` tells
- *   it apart.
+ *   row, such as `LOAN_PRINCIPAL`, has one too.
  * - `name` — display label shown in the legend and tooltip. Mantine's
  *   `series.label`. May be the same string as `id` when the server's
  *   group key is already user-readable (e.g., bill type "utility");

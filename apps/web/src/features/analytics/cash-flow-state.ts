@@ -1,13 +1,15 @@
 import {
   type BillType,
   type CashFlowQuery,
+  type CategoryWithSubs,
   type ChartFilters,
   type ChartItem,
   type Granularity,
-  isMadeUpItem,
   OUT_STACKS,
   type OutStack,
 } from "@fin/schemas";
+
+import { canDrillInto } from "./category-tag-drill";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -198,22 +200,25 @@ export function stateToQuery(
 /**
  * Given the current state and a server-returned ChartItem, return the
  * DrillSegment that "drilling into" that item would produce, or null
- * if the item isn't drillable (a made-up row such as "(No
- * subcategory)", or already at a leaf).
+ * if the item isn't drillable: already at a leaf, or, where the drill
+ * goes by category, not one of `categories` with subcategories
+ * (`canDrillInto`), such as a made-up row.
  */
 export function interpretItem(
   state: ChartState,
   item: ChartItem,
+  categories: readonly CategoryWithSubs[],
 ): DrillSegment | null {
-  if (isMadeUpItem(item)) return null;
   if (isLeaf(state)) return null;
 
   const { direction, drill } = state;
+  const category = (): DrillSegment | null =>
+    canDrillInto(categories, item.id)
+      ? { kind: "category", id: item.id, label: item.name }
+      : null;
 
   if (direction === "in") {
-    if (drill.length === 0) {
-      return { kind: "category", id: item.id, label: item.name };
-    }
+    if (drill.length === 0) return category();
     if (drill.length === 1 && drill[0]?.kind === "category") {
       return { kind: "subcategory", id: item.id, label: item.name };
     }
@@ -228,9 +233,7 @@ export function interpretItem(
     if (bucket?.kind !== "bucket") return null;
 
     if (bucket.id === "expense") {
-      if (drill.length === 1) {
-        return { kind: "category", id: item.id, label: item.name };
-      }
+      if (drill.length === 1) return category();
       if (drill.length === 2 && drill[1]?.kind === "category") {
         return { kind: "subcategory", id: item.id, label: item.name };
       }

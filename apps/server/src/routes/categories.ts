@@ -14,6 +14,10 @@ import type { FastifyPluginAsync } from "fastify";
 import { schema } from "../db/index.js";
 import { db } from "../db/index.js";
 import { findOwned, findOwnedParent } from "../lib/authz.js";
+import {
+  checkNewSubcategory,
+  checkSubcategoryDelete,
+} from "../lib/categories-resolve.js";
 import { groupBy } from "../lib/collections.js";
 
 export const categoryRoutes: FastifyPluginAsync = async (app) => {
@@ -150,13 +154,17 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!parent) return reply.code(404).send({ error: "Category not found" });
 
-    const [row] = await db
-      .insert(schema.subcategories)
-      .values({ categoryId, name: body.name })
-      .returning({
-        id: schema.subcategories.id,
-        name: schema.subcategories.name,
-      });
+    const row = await db.transaction(async (tx) => {
+      await checkNewSubcategory(tx, parent);
+      const [inserted] = await tx
+        .insert(schema.subcategories)
+        .values({ categoryId, name: body.name })
+        .returning({
+          id: schema.subcategories.id,
+          name: schema.subcategories.name,
+        });
+      return inserted;
+    });
     return reply.code(201).send(row);
   });
 };
@@ -200,10 +208,13 @@ export const subcategoryRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!existing) return reply.code(404).send({ error: "Not found" });
 
-    await db
-      .update(schema.subcategories)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(schema.subcategories.id, id));
+    await db.transaction(async (tx) => {
+      await checkSubcategoryDelete(tx, existing);
+      await tx
+        .update(schema.subcategories)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(eq(schema.subcategories.id, id));
+    });
     return reply.code(204).send();
   });
 };

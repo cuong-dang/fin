@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import type { CategoryWithSubs } from "@fin/schemas";
 
-import { resolveDrill } from "./category-tag-drill";
+import { drillableItems, resolveDrill } from "./category-tag-drill";
 
 const categories: CategoryWithSubs[] = [
   {
@@ -18,7 +18,13 @@ const categories: CategoryWithSubs[] = [
     name: "Travel",
     subcategories: [{ id: "flights", name: "Flights" }],
   },
-  { id: "salary", kind: "income", name: "Salary", subcategories: [] },
+  { id: "rent", kind: "expense", name: "Rent", subcategories: [] },
+  {
+    id: "salary",
+    kind: "income",
+    name: "Salary",
+    subcategories: [{ id: "bonus", name: "Bonus" }],
+  },
 ];
 
 const food = { kind: "category", id: "food", label: "Food" } as const;
@@ -57,5 +63,25 @@ describe("resolveDrill", () => {
 
   it("opens at the top when the category is the other kind", () => {
     assert.deepEqual(resolveDrill(["salary"], categories, "expense"), []);
+  });
+
+  it("opens at the top when the category has no subcategories", () => {
+    assert.deepEqual(resolveDrill(["rent"], categories, "expense"), []);
+  });
+});
+
+describe("drillableItems", () => {
+  const item = (id: string, name: string) => ({ id, name });
+
+  it("offers the categories with subcategories at the top", () => {
+    const items = [item("food", "Food"), item("rent", "Rent")];
+    assert.deepEqual(drillableItems([], items, categories), [food]);
+  });
+
+  it("offers the subcategories in a category, and nothing below", () => {
+    const lunch = { kind: "subcategory", id: "lunch", label: "Lunch" } as const;
+    const items = [item("lunch", "Lunch")];
+    assert.deepEqual(drillableItems([food], items, categories), [lunch]);
+    assert.deepEqual(drillableItems([food, lunch], items, categories), []);
   });
 });

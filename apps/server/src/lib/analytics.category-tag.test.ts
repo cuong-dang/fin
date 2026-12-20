@@ -20,8 +20,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
-import { NO_SUBCATEGORY } from "@fin/schemas";
-
 import {
   seedAccount,
   seedAccountGroup,
@@ -561,52 +559,6 @@ describe("runCategoryTag — drill into one category", () => {
     assert.equal(march[meat], 35);
     assert.equal(april[produce], 15);
     assert.equal(april[meat], undefined);
-  });
-
-  it("puts lines with no subcategory under (No subcategory), apart from one named Other", async () => {
-    const { workspaceId, userId } = await seedWorkspaceAndUser();
-    const groupId = await seedAccountGroup(workspaceId);
-    const checking = await seedAccount({
-      workspaceId,
-      accountGroupId: groupId,
-      name: "Checking",
-      type: "checking_savings",
-    });
-    const groceries = await seedCategory(workspaceId, "Groceries", "expense");
-    const other = await seedSubcategory(groceries, "Other");
-
-    await seedTransaction({
-      workspaceId,
-      userId,
-      date: "2026-03-05",
-      type: "expense",
-      legs: [{ accountId: checking, amount: -usd(20) }],
-      lines: [{ categoryId: groceries, amount: usd(20) }],
-    });
-    await seedTransaction({
-      workspaceId,
-      userId,
-      date: "2026-03-10",
-      type: "expense",
-      legs: [{ accountId: checking, amount: -usd(35) }],
-      lines: [{ categoryId: groceries, subcategoryId: other, amount: usd(35) }],
-    });
-
-    const res = await runCategoryTag(
-      {
-        granularity: "monthly",
-        currency: "USD",
-        direction: "expense",
-        categoryId: groceries,
-        ...WINDOW,
-      },
-      workspaceId,
-    );
-
-    assert.deepEqual(res.items, [NO_SUBCATEGORY, { id: other, name: "Other" }]);
-    assert.deepEqual(res.buckets, [
-      { period: "2026-03", [NO_SUBCATEGORY.id]: 20, [other]: 35 },
-    ]);
   });
 
   it("with categoryId + subcategoryId, restricts to that one subcategory across periods", async () => {

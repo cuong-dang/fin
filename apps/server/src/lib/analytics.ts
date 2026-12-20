@@ -37,7 +37,6 @@ import {
   type Granularity,
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
-  NO_SUBCATEGORY,
   OUT_STACKS,
   SET_ASIDES,
   UNTAGGED,
@@ -136,9 +135,9 @@ function currencyDecimals(currency: string): number {
 
 type Row = {
   period: string;
-  // Null only if a query is wrong: money with nothing real to go under
-  // gets a made-up item, such as `NO_SUBCATEGORY`. `shapeResponse`
-  // checks.
+  // Null only if a query is wrong, or a line in a category with
+  // subcategories has none (see `resolveCategory`): money with no
+  // category gets a made-up item. `shapeResponse` checks.
   itemId: string | null;
   itemName: string | null;
   amountMinor: string;
@@ -151,16 +150,6 @@ type Row = {
 // `PgColumn` and `SQL<…>` instances.
 function inDateRange(start: string, end: string, col: SQLWrapper): SQL {
   return between(col as SQL<string>, start, end);
-}
-
-// A drill's item: the line's subcategory, or `NO_SUBCATEGORY` for
-// lines with none. The query left-joins `subcategories` on
-// `subcategoryId`.
-function subcategoryItem(subcategoryId: SQLWrapper) {
-  return {
-    itemId: sql<string>`COALESCE(${subcategoryId}::text, ${NO_SUBCATEGORY.id})`,
-    itemName: sql<string>`COALESCE(${schema.subcategories.name}, ${NO_SUBCATEGORY.name})`,
-  };
 }
 
 // ─── Refund-aware helpers ─────────────────────────────────────────────────
@@ -355,7 +344,8 @@ async function entriesByCategory(
 
 /**
  * The entries `where` picks in the drilled category (`ctx.categoryId`,
- * required), by subcategory. With `ctx.subcategoryId` set, that one
+ * required, a category with subcategories, so each of its lines has
+ * one), by subcategory. With `ctx.subcategoryId` set, that one
  * subcategory alone: a single series (or none, if no line in the
  * workspace has it).
  */
@@ -370,7 +360,8 @@ async function entriesBySubcategory(
   return db
     .select({
       period: periodExpr,
-      ...subcategoryItem(entry.subcategoryId),
+      itemId: entry.subcategoryId,
+      itemName: schema.subcategories.name,
       amountMinor: entriesTotal,
     })
     .from(entries)

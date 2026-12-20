@@ -1,4 +1,4 @@
-import { listCategoriesWithDeleted, listTags } from "@/lib/endpoints";
+import { listTags } from "@/lib/endpoints";
 import { isStringArray, usePersistedState } from "@/lib/use-persisted-state";
 
 import { type ChartFilters, UNTAGGED } from "@fin/schemas";
@@ -13,6 +13,7 @@ import {
   hiddenAfter,
   hiddenInTree,
 } from "./filter-tree";
+import { useChartCategories } from "./use-chart-categories";
 import { useListFilter } from "./use-list-filter";
 
 /**
@@ -24,14 +25,11 @@ import { useListFilter } from "./use-list-filter";
  * The hidden ids are one list for all of the chart's views. A category
  * is of one kind, so each view's tree (`filterTree`) shows its own, and
  * only those go to the server. The tree lists deleted categories too,
- * when lines still use them, since those lines still count. The tags
- * are the workspace's, the same in every view.
+ * when lines still use them (`useChartCategories`). The tags are the
+ * workspace's, the same in every view.
  */
 export function useChartFilters(storageKey: string, scope: FilterScope) {
-  const categoriesQ = useQuery({
-    queryKey: ["categories", { includeDeleted: true }],
-    queryFn: listCategoriesWithDeleted,
-  });
+  const categoriesQ = useChartCategories();
   const [hidden, setHidden] = usePersistedState<string[]>(
     `${storageKey}.hiddenIds`,
     [],

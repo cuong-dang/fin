@@ -1,20 +1,16 @@
-import { getCategoryTag, listCategoriesWithDeleted } from "@/lib/endpoints";
+import { getCategoryTag } from "@/lib/endpoints";
 import {
   isStringArray,
   oneOf,
   usePersistedState,
 } from "@/lib/use-persisted-state";
 
-import {
-  type CategoryChartDirection,
-  type ChartItem,
-  type Granularity,
-  isMadeUpItem,
-} from "@fin/schemas";
+import type { CategoryChartDirection, Granularity } from "@fin/schemas";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { type DrillSeg, resolveDrill } from "./category-tag-drill";
+import { useChartCategories } from "./use-chart-categories";
 import { useChartFilters } from "./use-chart-filters";
 
 export const DIRECTION_LABEL: Record<CategoryChartDirection, string> = {
@@ -53,23 +49,22 @@ export function useCategoryTagState(persistPrefix: string) {
   // The drill is saved as ids only. `resolveDrill` turns them into the
   // drill using all of the workspace's categories, deleted ones too
   // (their lines still count here), so names are current. A level
-  // drops off only when its id isn't one of the workspace's, as with a
-  // drill saved under another account in the same browser. Until the
-  // list loads, a saved drill is pending and the chart waits, rather
-  // than loading the top level first.
+  // drops off when its id isn't one of the workspace's, as with a
+  // drill saved under another account in the same browser, or names a
+  // category without subcategories. Until the list loads, a saved
+  // drill is pending and the chart waits, rather than loading the top
+  // level first.
   const [drillPath, setDrillPath] = usePersistedState<string[]>(
     `${persistPrefix}.drill`,
     [],
     isDrillPath,
   );
-  const categoriesQ = useQuery({
-    queryKey: ["categories", { includeDeleted: true }],
-    queryFn: listCategoriesWithDeleted,
-  });
+  const categoriesQ = useChartCategories();
+  const categories = useMemo(() => categoriesQ.data ?? [], [categoriesQ.data]);
   const drillPending = drillPath.length > 0 && categoriesQ.isPending;
   const drill = useMemo(
-    () => resolveDrill(drillPath, categoriesQ.data ?? [], direction),
-    [drillPath, categoriesQ.data, direction],
+    () => resolveDrill(drillPath, categories, direction),
+    [drillPath, categories, direction],
   );
 
   const filters = useChartFilters(persistPrefix, direction);
@@ -93,6 +88,8 @@ export function useCategoryTagState(persistPrefix: string) {
   return {
     direction,
     drill,
+    /** The categories to drill by (`drillableItems`). */
+    categories,
     // A saved drill or filter is waiting for its list, so the chart
     // holds its fetch and shows Loading.
     pending: drillPending || filters.pending,
@@ -135,26 +132,4 @@ export function useCategoryTagQuery(
     queryFn: () => getCategoryTag(query),
     enabled: !!base.currency && !filters.isEmpty && !pending,
   });
-}
-
-/**
- * Items offered as the next drill target at the current depth:
- *
- *   depth 0 (top)            → drill into a category
- *   depth 1 (category drill) → drill into a subcategory
- *   depth 2 (subcategory)    → leaf, no further drill
- *
- * Made-up rows, such as "(No subcategory)", are left out: there's
- * nothing under them to drill into.
- */
-export function drillableItems(
-  drill: DrillSeg[],
-  items: ChartItem[],
-): DrillSeg[] {
-  if (drill.length >= 2) return [];
-  const kind: DrillSeg["kind"] =
-    drill.length === 0 ? "category" : "subcategory";
-  return items
-    .filter((i) => !isMadeUpItem(i))
-    .map((i) => ({ kind, id: i.id, label: i.name }));
 }

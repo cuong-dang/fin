@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { LOAN_DISBURSEMENTS, NO_SUBCATEGORY } from "@fin/schemas";
+import { type CategoryWithSubs, LOAN_DISBURSEMENTS } from "@fin/schemas";
 
 import {
   type ChartState,
@@ -13,20 +13,51 @@ import {
   stateToQuery,
 } from "./cash-flow-state";
 
+const categories: CategoryWithSubs[] = [
+  {
+    id: "food",
+    kind: "expense",
+    name: "Food",
+    subcategories: [{ id: "lunch", name: "Lunch" }],
+  },
+  { id: "rent", kind: "expense", name: "Rent", subcategories: [] },
+  {
+    id: "salary",
+    kind: "income",
+    name: "Salary",
+    subcategories: [{ id: "bonus", name: "Bonus" }],
+  },
+  { id: "gifts", kind: "income", name: "Gifts", subcategories: [] },
+];
+
 describe("interpretItem", () => {
-  it("drills into In's categories, not (Loan disbursements)", () => {
-    const top: ChartState = { direction: "in", drill: [] };
-    assert.deepEqual(interpretItem(top, { id: "salary", name: "Salary" }), {
-      kind: "category",
-      id: "salary",
-      label: "Salary",
-    });
-    assert.equal(interpretItem(top, LOAN_DISBURSEMENTS), null);
+  it("drills into the categories with subcategories", () => {
+    const inTop: ChartState = { direction: "in", drill: [] };
+    assert.deepEqual(
+      interpretItem(inTop, { id: "salary", name: "Salary" }, categories),
+      { kind: "category", id: "salary", label: "Salary" },
+    );
+    assert.equal(
+      interpretItem(inTop, { id: "gifts", name: "Gifts" }, categories),
+      null,
+    );
+    assert.equal(interpretItem(inTop, LOAN_DISBURSEMENTS, categories), null);
+
+    const spending: ChartState = {
+      direction: "out",
+      drill: [{ kind: "bucket", id: "expense" }],
+    };
+    assert.deepEqual(
+      interpretItem(spending, { id: "food", name: "Food" }, categories),
+      { kind: "category", id: "food", label: "Food" },
+    );
+    assert.equal(
+      interpretItem(spending, { id: "rent", name: "Rent" }, categories),
+      null,
+    );
   });
 
-  // Regression: drilling into "(No subcategory)" sent its made-up id as
-  // `subcategoryId`, and the server refused it.
-  it("drills from a category into a subcategory, not (No subcategory)", () => {
+  it("drills from a category into a subcategory", () => {
     const outFood: ChartState = {
       direction: "out",
       drill: [
@@ -34,25 +65,19 @@ describe("interpretItem", () => {
         { kind: "category", id: "food", label: "Food" },
       ],
     };
-    const lunch = { id: "lunch", name: "Lunch" };
-    assert.deepEqual(interpretItem(outFood, lunch), {
-      kind: "subcategory",
-      id: "lunch",
-      label: "Lunch",
-    });
-    assert.equal(interpretItem(outFood, NO_SUBCATEGORY), null);
+    assert.deepEqual(
+      interpretItem(outFood, { id: "lunch", name: "Lunch" }, categories),
+      { kind: "subcategory", id: "lunch", label: "Lunch" },
+    );
 
     const inSalary: ChartState = {
       direction: "in",
       drill: [{ kind: "category", id: "salary", label: "Salary" }],
     };
-    const bonus = { id: "bonus", name: "Bonus" };
-    assert.deepEqual(interpretItem(inSalary, bonus), {
-      kind: "subcategory",
-      id: "bonus",
-      label: "Bonus",
-    });
-    assert.equal(interpretItem(inSalary, NO_SUBCATEGORY), null);
+    assert.deepEqual(
+      interpretItem(inSalary, { id: "bonus", name: "Bonus" }, categories),
+      { kind: "subcategory", id: "bonus", label: "Bonus" },
+    );
   });
 });
 
@@ -75,7 +100,7 @@ describe("Out's Set-aside", () => {
   it("is a stack on Out, labeled Set-aside", () => {
     const item = { id: "setAside", name: "Set-aside" };
     assert.equal(displayItemName(top, item), "Set-aside");
-    assert.deepEqual(interpretItem(top, item), bucket);
+    assert.deepEqual(interpretItem(top, item, categories), bucket);
     assert.equal(crumbLabel(bucket), "Set-aside");
     assert.deepEqual(stateToQuery(inBucket, base), {
       ...base,
@@ -85,7 +110,7 @@ describe("Out's Set-aside", () => {
 
   it("drills into one set-aside, which is a leaf", () => {
     assert.deepEqual(
-      interpretItem(inBucket, { id: "escrow", name: "Escrow" }),
+      interpretItem(inBucket, { id: "escrow", name: "Escrow" }, categories),
       escrow,
     );
     const one: ChartState = { direction: "out", drill: [bucket, escrow] };

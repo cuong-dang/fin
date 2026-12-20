@@ -28,10 +28,12 @@ const FK_VIOLATION_MESSAGES: Record<string, string> = {
 /**
  * Centralized Fastify error handler. Zod → 400, PG unique violations
  * (SQLSTATE 23505) → 409 with friendly messages, FK violations
- * (SQLSTATE 23503) → 409 with friendly messages, everything else → a
- * generic 500. The raw error is logged server-side; the response body
- * deliberately omits it so DrizzleQueryError messages (which include
- * the failing SQL and bound params) never leak to clients.
+ * (SQLSTATE 23503) → 409 with friendly messages, any other 4xx error
+ * (an `HttpError`, or Fastify's own) → its status and message,
+ * everything else → a generic 500. The raw error is logged
+ * server-side; the response body deliberately omits it so
+ * DrizzleQueryError messages (which include the failing SQL and bound
+ * params) never leak to clients.
  *
  * Must be installed before `register(...)` calls — Fastify locks in
  * each plugin context's error handler when the plugin is registered,
@@ -60,6 +62,10 @@ export function installErrorHandler(app: FastifyInstance) {
           FK_VIOLATION_MESSAGES[cause.constraint_name]) ??
         "This row is referenced by other records.";
       return reply.code(409).send({ error: message });
+    }
+    // A refusal meant for the client: its message says what to do.
+    if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
+      return reply.code(err.statusCode).send({ error: err.message });
     }
     app.log.error(err);
     return reply.code(err.statusCode ?? 500).send({ error: "Internal error" });

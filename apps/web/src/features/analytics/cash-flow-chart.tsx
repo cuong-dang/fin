@@ -30,6 +30,7 @@ import { ChartTitle } from "./chart-title";
 import { DivergingNetChart } from "./diverging-net-chart";
 import { DrillRow } from "./drill-row";
 import { SortedBarChart } from "./sorted-bar-chart";
+import { useChartCategories } from "./use-chart-categories";
 import { useChartFilters } from "./use-chart-filters";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 
@@ -72,6 +73,7 @@ export function CashFlowChart({
   );
 
   const filters = useChartFilters("fin:charts.cash-flow", direction);
+  const categoriesQ = useChartCategories();
 
   const query = useMemo(
     () =>
@@ -104,13 +106,14 @@ export function CashFlowChart({
   }));
 
   // Pair each drillable item with the segment it produces; non-drillable
-  // items (a made-up row, or item kind unrecognized at this level) drop
-  // out. A leaf, Net included, has nothing further to drill into.
+  // items (a made-up row, a category without subcategories, or item
+  // kind unrecognized at this level) drop out. A leaf, Net included,
+  // has nothing further to drill into.
   const drillable = isLeaf(state)
     ? []
     : items
         .map((item) => {
-          const seg = interpretItem(state, item);
+          const seg = interpretItem(state, item, categoriesQ.data ?? []);
           if (!seg) return null;
           return {
             id: item.id,

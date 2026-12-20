@@ -226,7 +226,8 @@ describe("category & tag chart with deleted categories", () => {
   after(() => app.close());
   beforeEach(truncateAll);
 
-  // One March lunch, filed under Food › Lunch.
+  // One March lunch, filed under Food › Lunch. Food has Dinner too, so
+  // Lunch isn't its last subcategory and can be deleted.
   async function seedWorld() {
     const ids = await seedWorkspaceAndUser();
     const checking = await seedAccount({
@@ -237,6 +238,7 @@ describe("category & tag chart with deleted categories", () => {
     });
     const food = await seedCategory(ids.workspaceId, "Food", "expense");
     const lunch = await seedSubcategory(food, "Lunch");
+    await seedSubcategory(food, "Dinner");
     await seedTransaction({
       workspaceId: ids.workspaceId,
       userId: ids.userId,
@@ -315,6 +317,39 @@ describe("category & tag chart with deleted categories", () => {
       assert.equal(res.statusCode, 400, res.body);
       assert.equal(res.json<{ error: string }>().error, error);
     }
+  });
+
+  it("drills only into a category with subcategories, and into its own", async () => {
+    const w = await seedWorld();
+    const rent = await seedCategory(w.ids.workspaceId, "Rent", "expense");
+    const travel = await seedCategory(w.ids.workspaceId, "Travel", "expense");
+    const flights = await seedSubcategory(travel, "Flights");
+    const flat = "Category has no subcategories to drill into";
+
+    for (const [params, error] of [
+      [{ categoryId: rent }, flat],
+      [{ categoryId: w.food, subcategoryId: flights }, "Subcategory not found"],
+    ] as const) {
+      const res = await chart(w, params);
+      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.json<{ error: string }>().error, error);
+    }
+    // Cash flow's drill too.
+    const qs = new URLSearchParams({
+      granularity: "monthly",
+      start: "2026-01-01",
+      end: "2026-05-31",
+      currency: "USD",
+      dimension: "outExpensesByCategory",
+      categoryId: rent,
+    });
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/analytics/cash-flow?${qs}`,
+      headers: w.headers,
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.json<{ error: string }>().error, flat);
   });
 });
 
