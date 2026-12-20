@@ -190,7 +190,7 @@ export function MoneyField({
           readOnly={isCoarsePointer}
           required={required}
           rightSection={
-            <Group gap={2} wrap="nowrap">
+            <Group gap={0} wrap="nowrap">
               {showClear && (
                 <Input.ClearButton
                   aria-label="Clear"
@@ -213,9 +213,9 @@ export function MoneyField({
             </Group>
           }
           // The section fits one button by default (34px). The ✕ adds a
-          // button and the gap, so the text doesn't run under them and
-          // the calculator icon stays put.
-          rightSectionWidth={showClear ? 58 : undefined}
+          // 22px button, so the text doesn't run under them and the
+          // calculator icon stays put.
+          rightSectionWidth={showClear ? 56 : undefined}
           style={isCoarsePointer ? { cursor: "pointer" } : undefined}
           type="text"
           value={displayed}
