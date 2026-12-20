@@ -19,8 +19,8 @@
  *
  * The route layer never touches the internals — each chart exposes
  * one `run*(params, workspaceId): AnalyticsChartResponse` entry
- * point. Routes validate workspace-owned references first (account
- * groups, a drilled category, the tags) and then call the entry point.
+ * point. Routes validate workspace-owned references first (a drilled
+ * category, the tags) and then call the entry point.
  */
 
 import type {
@@ -401,17 +401,6 @@ async function entriesBySubcategory(
 // payment, or escrow's tax as both a deposit and an expense.
 const everydayAccountFilter = sql`${schema.accounts.type} IN ('checking_savings', 'credit_card')`;
 
-// Optional multi-select on account groups (the chart's group picker).
-// Semantics:
-//   - undefined → no filter (cleanly collapses in `and(...)`)
-//   - empty array → match nothing (multi-select's "empty = show none")
-//   - non-empty → restrict to legs whose account is in any selected group
-function accountGroupFilter(ids: readonly string[] | undefined | null) {
-  if (!ids) return undefined;
-  if (ids.length === 0) return sql`false`;
-  return inArray(schema.accounts.accountGroupId, ids as string[]);
-}
-
 /**
  * The list every cash flow view reads: money leaving (`out`) and
  * entering (`in`) the everyday accounts. Each entry is part of one leg
@@ -438,11 +427,11 @@ function accountGroupFilter(ids: readonly string[] | undefined | null) {
  * its lines count, the part of it that didn't arrive. A loan payment
  * from a set-aside touches no everyday account, so none of it counts,
  * its lines included: that money counted as out when it went into the
- * set-aside. Scoped to the query's workspace, currency, window and
- * account groups, through the chart filters.
+ * set-aside. Scoped to the query's workspace, currency and window,
+ * through the chart filters.
  */
 function cashFlowEntries(params: CashFlowQuery, workspaceId: string): SQL {
-  const { currency, start, end, accountGroupIds } = params;
+  const { currency, start, end } = params;
 
   // Both kinds start from a leg (`transactionLegs`, with its `accounts`
   // row) on an everyday account.
@@ -451,7 +440,6 @@ function cashFlowEntries(params: CashFlowQuery, workspaceId: string): SQL {
     eq(schema.accounts.currency, currency),
     everydayAccountFilter,
     inDateRange(start, end, effectiveDateExpr),
-    accountGroupFilter(accountGroupIds),
   );
 
   const lines = db
@@ -569,7 +557,6 @@ type Handler = (ctx: CashFlowCtx) => Promise<Row[]>;
 
 const CASH_FLOW_HANDLERS: Record<CashFlowDimension, Handler> = {
   outTop: handleOutTop,
-  outCategories: (ctx) => entriesByCategory(ctx, isOut),
   outExpenses: (ctx) => entriesByCategory(ctx, isExpense),
   outExpensesByCategory: (ctx) => entriesBySubcategory(ctx, isExpense),
   inTop: (ctx) => entriesByCategory(ctx, isIn),
@@ -603,8 +590,8 @@ const ITEM_ORDER_BY_DIMENSION: Partial<Record<CashFlowDimension, ChartItem[]>> =
 
 /**
  * Cash-flow chart entry point. Trusts that the caller has already
- * validated workspace-owned references (the account groups and tags);
- * this fn handles only the query → shape pipeline.
+ * validated workspace-owned references (the tags); this fn handles
+ * only the query → shape pipeline.
  */
 export async function runCashFlow(
   params: CashFlowQuery,

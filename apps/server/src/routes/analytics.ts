@@ -36,9 +36,6 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *   - outTop: 4 stacks per period: expense, loan (the principal of
    *     loan payments), bill and set-aside (money moved into
    *     set-asides, less money moved back).
-   *   - outCategories: all of out by category, plus the principal of
-   *     loan payments and the set-asides as one item each. Adds up to
-   *     net's `out`.
    *   - outExpenses: the expense stack, by category.
    *   - outExpensesByCategory: one category's subcategory breakdown
    *     (requires `categoryId`). With `subcategoryId`, restricted to
@@ -72,26 +69,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    */
   app.get("/cash-flow", async (req, reply): Promise<AnalyticsChartResponse> => {
     const params = cashFlowQuery.parse(req.query);
-
-    if (params.accountGroupIds && params.accountGroupIds.length > 0) {
-      // Verify each selected group is workspace-owned. Reject the
-      // whole request on the first miss — partial filtering would
-      // silently drop the unowned IDs and confuse the caller.
-      for (const id of params.accountGroupIds) {
-        const group = await findOwned(
-          schema.accountGroups,
-          id,
-          req.auth.workspaceId,
-        );
-        if (!group) {
-          return reply.code(404).send({ error: "Account group not found" });
-        }
-      }
-    }
     if (!(await tagsOwned(params.tagIds, req.auth.workspaceId))) {
       return reply.code(400).send({ error: "Tag not found" });
     }
-
     return runCashFlow(params, req.auth.workspaceId);
   });
 

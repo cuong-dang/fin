@@ -4,7 +4,6 @@ import {
   loadError,
   Loading,
 } from "@/components/load-state";
-import { MultiSelectChecklist } from "@/components/multi-select-checklist";
 import { getCashFlow } from "@/lib/endpoints";
 import { oneOf, usePersistedState } from "@/lib/use-persisted-state";
 
@@ -26,11 +25,12 @@ import {
   popToDepth,
   stateToQuery,
 } from "./cash-flow-state";
+import { ChartFilterPanel } from "./chart-filter-panel";
 import { ChartTitle } from "./chart-title";
 import { DivergingNetChart } from "./diverging-net-chart";
 import { DrillRow } from "./drill-row";
 import { SortedBarChart } from "./sorted-bar-chart";
-import { useAccountGroupFilter } from "./use-account-group-filter";
+import { useChartFilters } from "./use-chart-filters";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 
 const DIRECTION_OPTIONS: { value: Direction; label: string }[] = [
@@ -71,14 +71,7 @@ export function CashFlowChart({
     [direction, drill],
   );
 
-  const {
-    groups,
-    selectedGroupIds,
-    setSelectedGroupIds,
-    accountGroupIds,
-    filterIsEmpty,
-    pending,
-  } = useAccountGroupFilter("fin:charts.cash-flow.groupIds");
+  const filters = useChartFilters("fin:charts.cash-flow", direction);
 
   const query = useMemo(
     () =>
@@ -87,15 +80,15 @@ export function CashFlowChart({
         start,
         end,
         currency,
-        ...(accountGroupIds && { accountGroupIds }),
+        ...filters.query,
       }),
-    [state, granularity, start, end, currency, accountGroupIds],
+    [state, granularity, start, end, currency, filters.query],
   );
 
   const q = useQuery({
     queryKey: ["cash-flow", query],
     queryFn: () => getCashFlow(query),
-    enabled: !!currency && !filterIsEmpty && !pending,
+    enabled: !!currency && !filters.isEmpty && !filters.pending,
   });
 
   const items = q.data?.items ?? [];
@@ -149,6 +142,8 @@ Out is split into four buckets:
 
 In is split by income category, plus (Loan disbursements): money moved into your account from a loan. It counts as cash in because it lands in your account, and paying it back counts as cash out.
 
+Filter by category or tag to narrow it down, at every level.
+
 Useful for: do I have enough cushion this month? Could I afford another $X recurring payment?`}
             title="Cash flow"
           />
@@ -162,15 +157,7 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
                 setDrill([]);
               }}
             />
-            {groups.length > 0 && (
-              <MultiSelectChecklist
-                ariaLabel="Account groups"
-                noun="groups"
-                options={groups.map((g) => ({ value: g.id, label: g.name }))}
-                value={selectedGroupIds}
-                onChange={setSelectedGroupIds}
-              />
-            )}
+            <ChartFilterPanel filters={filters} />
           </Group>
         </Group>
         {/* Net never has a drill: switching direction clears it, and
@@ -191,7 +178,7 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
             setDrill((d) => popToDepth({ direction, drill: d }, depth).drill)
           }
         />
-        {q.isLoading || pending ? (
+        {q.isLoading || filters.pending ? (
           <Loading />
         ) : error ? (
           <LoadError error={error} />

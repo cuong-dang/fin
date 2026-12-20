@@ -9,10 +9,14 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import type { CategoryWithSubs } from "@fin/schemas";
 
 import {
+  seedAccount,
+  seedAccountGroup,
   seedCategory,
   seedSubcategory,
+  seedTransaction,
   seedWorkspaceAndUser,
   truncateAll,
+  usd,
 } from "../test/helpers.js";
 import { authHeaders, buildTestApp, type TestApp } from "../test/http.js";
 
@@ -24,19 +28,43 @@ describe("GET /api/categories", () => {
   after(() => app.close());
   beforeEach(truncateAll);
 
-  it("lists deleted categories and subcategories only when asked", async () => {
+  it("lists the deleted categories and subcategories lines use, only when asked", async () => {
     const ids = await seedWorkspaceAndUser();
     const headers = authHeaders(app, ids);
     const food = await seedCategory(ids.workspaceId, "Food", "expense");
     const lunch = await seedSubcategory(food, "Lunch");
     const snacks = await seedSubcategory(food, "Snacks");
+    const candy = await seedSubcategory(food, "Candy");
     const travel = await seedCategory(ids.workspaceId, "Travel", "expense");
     const flights = await seedSubcategory(travel, "Flights");
-    // Snacks, then Travel. Deleting a category leaves its subcategories
-    // as they were.
+    const gifts = await seedCategory(ids.workspaceId, "Gifts", "expense");
+    const checking = await seedAccount({
+      workspaceId: ids.workspaceId,
+      accountGroupId: await seedAccountGroup(ids.workspaceId),
+      name: "Checking",
+      type: "checking_savings",
+    });
+    // A snack and a flight. Candy and Gifts have no lines.
+    for (const [categoryId, subcategoryId] of [
+      [food, snacks],
+      [travel, flights],
+    ] as const) {
+      await seedTransaction({
+        workspaceId: ids.workspaceId,
+        userId: ids.userId,
+        date: "2026-03-10",
+        type: "expense",
+        legs: [{ accountId: checking, amount: -usd(5) }],
+        lines: [{ categoryId, subcategoryId, amount: usd(5) }],
+      });
+    }
+    // Snacks and Candy, then Travel and Gifts. Deleting a category
+    // leaves its subcategories as they were.
     for (const url of [
       `/api/subcategories/${snacks}`,
+      `/api/subcategories/${candy}`,
       `/api/categories/${travel}`,
+      `/api/categories/${gifts}`,
     ]) {
       const res = await app.inject({ method: "DELETE", url, headers });
       assert.equal(res.statusCode, 204, res.body);

@@ -121,7 +121,6 @@ export type ChartFilters = z.infer<typeof chartFilters>;
 export const cashFlowDimension = z.enum([
   // direction=out
   "outTop", // 4 stacks: expense / loan / bill / setAside
-  "outCategories", // all of out by category, plus LOAN_PRINCIPAL and SET_ASIDES
   "outExpenses", // the expense stack, by category
   "outExpensesByCategory", // one category → subcategory stack (requires categoryId; with subcategoryId → single series)
   "outLoans", // per-loan stacks (with loanId → single series)
@@ -165,14 +164,11 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  * - (Loan disbursements), `LOAN_DISBURSEMENTS`: money moved from a
  *   loan into an everyday account.
  *
- * `outCategories` and `inTop` return exactly these items, so with
- * every item counted they add up to `net`'s bars; the Cash flow pace
- * chart's category filter relies on that. `outTop` splits the same out
- * into expense, loan, bill and set-aside.
- *
- * These are also the rows of the filter's tree (`chartFilters`): every
+ * These are the rows of the filter's tree (`chartFilters`): every
  * entry goes under one, so hiding a row takes exactly its money out of
- * every view, and hiding them all leaves nothing.
+ * every view, and hiding them all leaves nothing. `inTop` returns in
+ * by these rows; `outTop` splits out into expense, loan, bill and
+ * set-aside.
  *
  * Counted nowhere: the rest of a transfer between everyday accounts (a
  * card payment has no lines: card purchases count when they're made),
@@ -187,12 +183,6 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
 export const cashFlowQuery = baseChartQuery.extend({
   ...chartFilters.shape,
   dimension: cashFlowDimension,
-  // Optional filter — restrict to legs whose account belongs to one of
-  // the given account groups. Independent of the drill axis. Omitted
-  // (or undefined) = no filter; an empty array intentionally matches
-  // nothing, mirroring the multi-select picker's "empty = show none"
-  // semantic.
-  accountGroupIds: queryArray(z.uuid()).optional(),
   // Drill filters. The client only sends each one with its compatible
   // dimension; the server treats illegal combos as a no-op.
   // - categoryId     : required for `outExpensesByCategory` and `inByCategory`.

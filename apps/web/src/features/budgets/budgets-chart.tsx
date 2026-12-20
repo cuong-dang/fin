@@ -8,7 +8,6 @@ import { ChartTitle } from "@/features/analytics/chart-title";
 import { localDateKey } from "@/lib/dates";
 import { getBudgetHistory, getBudgetSnapshot } from "@/lib/endpoints";
 import { formatMoney } from "@/lib/money";
-import { CHART_SELECT_WIDTH } from "@/theme";
 
 import type { BudgetSnapshot, Granularity } from "@fin/schemas";
 import {
@@ -94,7 +93,6 @@ export function BudgetsChart({
               data={selectOptions}
               placeholder="View history of…"
               value={budgetId}
-              w={CHART_SELECT_WIDTH}
               onChange={setPickedId}
             />
           )}

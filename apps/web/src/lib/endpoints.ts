@@ -10,6 +10,7 @@ import type {
   CashFlowQuery,
   CategoryTagQuery,
   CategoryWithSubs,
+  ChartFilters,
   CreateAccountBody,
   CreateBillBody,
   CreateBudgetBody,
@@ -210,6 +211,12 @@ export const getBudgetHistory = (id: string, today: string, cycles = 12) =>
 
 // ─── Analytics ────────────────────────────────────────────────────────────
 
+/** The chart filters, as one query param per id. */
+function appendChartFilters(qs: URLSearchParams, q: ChartFilters) {
+  for (const id of q.hiddenIds ?? []) qs.append("hiddenIds", id);
+  for (const id of q.tagIds ?? []) qs.append("tagIds", id);
+}
+
 export const getCashFlow = (q: CashFlowQuery) => {
   const qs = new URLSearchParams({
     granularity: q.granularity,
@@ -218,10 +225,9 @@ export const getCashFlow = (q: CashFlowQuery) => {
     currency: q.currency,
     dimension: q.dimension,
   });
+  appendChartFilters(qs, q);
   if (q.categoryId) qs.set("categoryId", q.categoryId);
   if (q.subcategoryId) qs.set("subcategoryId", q.subcategoryId);
-  if (q.accountGroupIds)
-    for (const id of q.accountGroupIds) qs.append("accountGroupIds", id);
   if (q.billType) qs.set("billType", q.billType);
   if (q.billId) qs.set("billId", q.billId);
   if (q.loanId) qs.set("loanId", q.loanId);
@@ -237,9 +243,9 @@ export const getCategoryTag = (q: CategoryTagQuery) => {
     currency: q.currency,
     direction: q.direction,
   });
+  appendChartFilters(qs, q);
   if (q.categoryId) qs.set("categoryId", q.categoryId);
   if (q.subcategoryId) qs.set("subcategoryId", q.subcategoryId);
-  if (q.tagIds) for (const id of q.tagIds) qs.append("tagIds", id);
   return api<AnalyticsChartResponse>(`/api/analytics/category-tag?${qs}`);
 };
 

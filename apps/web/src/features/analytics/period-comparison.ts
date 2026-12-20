@@ -11,7 +11,7 @@
  * GranularityToggle and `defaultRange`.
  */
 
-import type { AnalyticsChartResponse, ChartItem } from "@fin/schemas";
+import type { AnalyticsChartResponse } from "@fin/schemas";
 
 import { localDateKey } from "../../lib/dates";
 
@@ -210,22 +210,6 @@ export function monthOfPeriod(
   return (by - sy) * 12 + (bm - sm) + 1;
 }
 
-/**
- * The items across every period's response, once each and by name:
- * the chart's items, for its category filter.
- */
-export function comparisonItems(
-  responses: (AnalyticsChartResponse | undefined)[],
-): ChartItem[] {
-  const names = new Map<string, string>();
-  for (const item of responses.flatMap((res) => res?.items ?? [])) {
-    names.set(item.id, item.name);
-  }
-  return [...names]
-    .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-}
-
 /** One chart row: a day of the period, then each period's running
  *  total under its label. */
 export type ComparisonRow = Record<string, number> & { day: number };
@@ -233,20 +217,18 @@ export type ComparisonRow = Record<string, number> & { day: number };
 /**
  * Reshape the periods' responses into one row per day-of-period
  * across all periods. Each period contributes a cumulative-sum series
- * keyed by its label, of the items not in `hiddenIds`.
+ * keyed by its label, of all its items.
  *
  * Each period's line is drawn from day 1 to the global maxDay across
  * all periods. Days with no transactions inherit the prior day's
  * running total (line stays continuous); days past a period's last
  * bucket also inherit it (line extends flat so the visual comparison
- * lasts the full width of the chart). A prior period with nothing
- * shown draws no line. With nothing shown in any period, there are no
- * rows.
+ * lasts the full width of the chart). A prior period with no data
+ * draws no line. With no data in any period, there are no rows.
  */
 export function comparisonRows(
   periods: Period[],
   responses: (AnalyticsChartResponse | undefined)[],
-  hiddenIds: readonly string[],
   bucketIndex: (bucketLabel: string, periodStart: string) => number,
 ): ComparisonRow[] {
   // First pass: per-period bucketed deltas + each period's extent. The
@@ -257,16 +239,13 @@ export function comparisonRows(
   //     prior running total, not stop at Thursday.
   //   - Prior (closed): the last bucket with data — the period's full
   //     real span (e.g., 30 or 31 for a calendar month, 12 for a year).
-  // A bucket with only hidden items in it counts as no data.
   const deltas = periods.map((period, i) => {
     const res = responses[i];
-    const shown = comparisonItems([res])
-      .map((item) => item.id)
-      .filter((id) => !hiddenIds.includes(id));
+    const ids = (res?.items ?? []).map((item) => item.id);
     const dailyDelta = new Map<number, number>();
     let lastBucketDay = 0;
     for (const b of res?.buckets ?? []) {
-      const values = shown
+      const values = ids
         .map((id) => b[id])
         .filter((v): v is number => typeof v === "number");
       if (values.length === 0) continue;

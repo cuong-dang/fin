@@ -6,8 +6,8 @@ import {
 import { useMemo } from "react";
 
 /**
- * A chart's checklist filter over a fetched list, such as tags or
- * account groups, saved under `storageKey`. `ids` is the list's ids,
+ * A chart's checklist filter over a fetched list, the tags, saved
+ * under `storageKey`. `ids` is the list's ids,
  * undefined until it loads; `listPending` is true while it loads.
  *
  * The pick (`selected`) is `null` until the user picks: everything,

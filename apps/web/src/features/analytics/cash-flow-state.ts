@@ -1,6 +1,7 @@
 import {
   type BillType,
   type CashFlowQuery,
+  type ChartFilters,
   type ChartItem,
   type Granularity,
   isMadeUpItem,
@@ -117,29 +118,21 @@ export function appendSegment(
 
 /**
  * Map a (direction, drill) state plus the toolbar's shared
- * granularity/range/currency into the server's `CashFlowQuery`. The
- * server's `dimension` and filter params are derived deterministically
- * from the drill path.
+ * granularity/range/currency and the chart's filters into the server's
+ * `CashFlowQuery`. The server's `dimension` and drill params are
+ * derived deterministically from the drill path; the filters apply at
+ * every dimension.
  */
 export function stateToQuery(
   state: ChartState,
-  base: {
+  common: {
     granularity: Granularity;
     start: string;
     end: string;
     currency: string;
-    /** Optional multi-select account-group filter — applied at every
-     *  dimension. Undefined = no filter; empty array = "show none". */
-    accountGroupIds?: string[] | undefined;
-  },
+  } & ChartFilters,
 ): CashFlowQuery {
   const { direction, drill } = state;
-  // The schema's `accountGroupIds` field is optional under
-  // exactOptionalPropertyTypes; build a partial-spread so we never emit
-  // an explicit `accountGroupIds: undefined`.
-  const common = base.accountGroupIds
-    ? { ...base, accountGroupIds: base.accountGroupIds }
-    : base;
 
   if (direction === "net") return { ...common, dimension: "net" };
 
