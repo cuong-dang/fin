@@ -200,8 +200,8 @@ export type CategoryTagQuery = z.infer<typeof categoryTagQuery>;
 
 /**
  * Cumulative balance across all active accounts, split into Assets
- * (checking/savings) and Liabilities (credit_card + loan, signed
- * negative). One value per period at the period's right edge —
+ * (checking/savings + set_aside) and Liabilities (credit_card + loan,
+ * signed negative). One value per period at the period's right edge —
  * `SUM(legs.amount)` for that bucket up to and including that period,
  * excluding pending transactions (refunds included) and counting a
  * refund on its original's date. Adjustments are *included* (they

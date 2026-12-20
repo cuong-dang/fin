@@ -63,10 +63,13 @@ export const billTypeEnum = pgEnum("bill_type", [
   "other",
 ]);
 
+// A set-aside holds money that's already spoken for, such as escrow or
+// a sinking fund. It's an asset, like checking/savings.
 export const accountTypeEnum = pgEnum("account_type", [
   "checking_savings",
   "credit_card",
   "loan",
+  "set_aside",
 ]);
 
 // The transaction-form pickers that Settings › Account pickers controls.
@@ -163,11 +166,21 @@ export const accounts = pgTable(
     // Limit-remaining = creditLimit + Σ legs.amount on this account
     // (charges are negative legs, payments are positive transfer-in legs).
     creditLimit: bigint("credit_limit", { mode: "bigint" }),
-    // Optional default source account for paying CC/loans.
+    // Optional default source account for paying a card or a loan, or
+    // for paying into a set-aside.
     defaultPayFromAccountId: uuid("default_pay_from_account_id").references(
       (): AnyPgColumn => accounts.id,
       { onDelete: "restrict" },
     ),
+    // A set-aside's plan, every part optional and null on other types.
+    // The amount (minor units) and the frequency are set together. On the
+    // account row, like a card's limit: unlike a loan, a set-aside has no
+    // default lines that would need a table of their own.
+    setAsideAmountPerPeriod: bigint("set_aside_amount_per_period", {
+      mode: "bigint",
+    }),
+    setAsideFrequency: recurringFrequencyEnum("set_aside_frequency"),
+    setAsideGoal: bigint("set_aside_goal", { mode: "bigint" }),
     // Set iff `type='loan'`. Pairs the loan account 1:1 with the loan
     // terms (amount per period, frequency, default lines).
     loanId: uuid("loan_id").references((): AnyPgColumn => loans.id, {

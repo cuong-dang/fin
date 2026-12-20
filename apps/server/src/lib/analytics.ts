@@ -896,7 +896,7 @@ async function fetchNetWorthRows(ctx: NetWorthCtx): Promise<NetWorthRow[]> {
     WITH bucket_legs AS (
       SELECT
         CASE
-          WHEN a.type = 'checking_savings' THEN 'assets'
+          WHEN a.type IN ('checking_savings', 'set_aside') THEN 'assets'
           ELSE 'liabilities'
         END AS bucket,
         legs.amount,

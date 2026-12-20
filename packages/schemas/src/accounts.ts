@@ -9,11 +9,18 @@ import {
 } from "./common.js";
 import type { Loan } from "./loans.js";
 import { loanBody } from "./loans.js";
+import type { SetAside } from "./set-asides.js";
+import { setAsideBody } from "./set-asides.js";
 
 const nameField = z.string().trim().min(1).max(100);
 const newAccountGroupField = optionalTrimmedString(1, 100);
 
-export const accountType = z.enum(["checking_savings", "credit_card", "loan"]);
+export const accountType = z.enum([
+  "checking_savings",
+  "credit_card",
+  "loan",
+  "set_aside",
+]);
 export type AccountType = z.infer<typeof accountType>;
 
 /**
@@ -69,9 +76,9 @@ export const updateAccountPickersBody = z
   .strict();
 export type UpdateAccountPickersBody = z.infer<typeof updateAccountPickersBody>;
 
-// Fields shared by every account-create variant. New account types (e.g.,
-// loan) extend this and add their own `type` literal plus type-specific
-// fields. The discriminated union below picks variants by `type`.
+// Fields shared by every account-create variant. Each account type
+// extends this with its own `type` literal plus type-specific fields.
+// The discriminated union below picks variants by `type`.
 const baseCreate = z.object({
   name: nameField,
   currency: currencyField,
@@ -105,10 +112,19 @@ const loanCreate = baseCreate
   })
   .strict();
 
+const setAsideCreate = baseCreate
+  .extend({
+    type: z.literal("set_aside"),
+    defaultPayFromAccountId: optionalUuid,
+    setAside: setAsideBody,
+  })
+  .strict();
+
 export const createAccountBody = z.discriminatedUnion("type", [
   checkingSavingsCreate,
   creditCardCreate,
   loanCreate,
+  setAsideCreate,
 ]);
 export type CreateAccountBody = z.infer<typeof createAccountBody>;
 
@@ -147,10 +163,21 @@ const loanUpdate = baseUpdate
   })
   .strict();
 
+// Rewrites the plan as a whole, like a loan's: a part left out is
+// cleared.
+const setAsideUpdate = baseUpdate
+  .extend({
+    type: z.literal("set_aside"),
+    defaultPayFromAccountId: optionalUuid,
+    setAside: setAsideBody,
+  })
+  .strict();
+
 export const updateAccountBody = z.discriminatedUnion("type", [
   checkingSavingsUpdate,
   creditCardUpdate,
   loanUpdate,
+  setAsideUpdate,
 ]);
 export type UpdateAccountBody = z.infer<typeof updateAccountBody>;
 
@@ -165,6 +192,8 @@ export type Account = {
   creditLimit: string | null;
   defaultPayFromAccountId: string | null;
   loan: Loan | null;
+  /** Set on set-aside accounts only. */
+  setAside: SetAside | null;
   archivedAt: string | null;
   excludeFromNetWorth: boolean;
   /** The pickers this account is ticked for, in `accountPicker` order. */

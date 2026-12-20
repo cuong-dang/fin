@@ -18,7 +18,9 @@ import { ownedParentActive } from "./authz.js";
 /**
  * Ticks a new account starts with: checking/savings everywhere, cards
  * everywhere but "Transfer to" (paying a card goes through Payment),
- * loans nowhere (paying one goes through Payment too).
+ * loans nowhere (paying one goes through Payment too). A set-aside is
+ * paid into through Payment as well; it starts ticked where its money
+ * goes out: spent (escrow paying the tax), paying a bill, or moved back.
  */
 function defaultPickers(type: AccountType): AccountPicker[] {
   switch (type) {
@@ -28,6 +30,8 @@ function defaultPickers(type: AccountType): AccountPicker[] {
       return ["expense", "income", "transfer_from", "payment_from"];
     case "loan":
       return [];
+    case "set_aside":
+      return ["expense", "transfer_from", "payment_from"];
   }
 }
 

@@ -141,9 +141,10 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
   /**
    * Net worth chart data. For each period in the window, returns the
    * cumulative balance (running sum of leg amounts up to and including
-   * the end of that period), split into Assets (checking/savings) and
-   * Liabilities (credit_card + loan). Liabilities surface as negative
-   * values — Recharts' stacked area splits them below zero.
+   * the end of that period), split into Assets (checking/savings and
+   * set-asides) and Liabilities (credit_card + loan). Liabilities
+   * surface as negative values — Recharts' stacked area splits them
+   * below zero.
    *
    * Active accounts only. Excludes pending transactions (`date IS NULL`),
    * refunds included, until they post. A posted refund counts on its

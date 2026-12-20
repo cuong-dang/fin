@@ -330,12 +330,14 @@ const TYPE_DISPLAY: Record<AccountType, string> = {
   checking_savings: "Checking / savings",
   credit_card: "Credit card",
   loan: "Loan",
+  set_aside: "Set-aside",
 };
 
 const NAME_PLACEHOLDER: Record<AccountType, string> = {
   checking_savings: "Chase Checking",
   credit_card: "Chase Sapphire",
   loan: "Mortgage",
+  set_aside: "Escrow",
 };
 
 function balanceDescription(type: AccountType, isEdit: boolean): string {

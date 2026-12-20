@@ -109,8 +109,8 @@ regardless of viewer tz.
   amount, so transfers between currencies are refused until it carries
   what arrived too.
 - The server has no account-type rules: a transfer can come from a
-  loan, and any account can be a card's or a loan's default pay-from or
-  a bill's default account.
+  loan, and any account can be a card's, a loan's or a set-aside's
+  default pay-from or a bill's default account.
 - Full create/update goes through `insertLegsAndLines` in
   [apps/server/src/lib/transactions-write.ts]. Update rewrites rather
   than diffs — DELETE legs+lines then re-insert with the new payload.

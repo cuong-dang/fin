@@ -109,6 +109,11 @@ describe("account pickers", () => {
     "transfer_from",
     "payment_from",
   ];
+  const SET_ASIDE: AccountPicker[] = [
+    "expense",
+    "transfer_from",
+    "payment_from",
+  ];
 
   async function world() {
     const ids = await seedWorkspaceAndUser();
@@ -137,6 +142,7 @@ describe("account pickers", () => {
                   },
                 }
               : {}),
+            ...(type === "set_aside" ? { setAside: {} } : {}),
           },
         });
         assert.equal(res.statusCode, 201, res.body);
@@ -177,11 +183,13 @@ describe("account pickers", () => {
     await w.create("loan", "Car loan");
     await w.create("checking_savings", "Checking");
     await w.create("credit_card", "Card");
+    await w.create("set_aside", "Escrow");
 
     assert.deepEqual(await w.pickers(), {
       "Car loan": [],
       Checking: ALL,
       Card: CARD,
+      Escrow: SET_ASIDE,
     });
   });
 
@@ -235,7 +243,7 @@ describe("default pay-from", () => {
   after(() => app.close());
   beforeEach(truncateAll);
 
-  it("can be any account, for a card or a loan", async () => {
+  it("can be any account, for a card, a loan or a set-aside", async () => {
     const ids = await seedWorkspaceAndUser();
     const accountGroupId = await seedAccountGroup(ids.workspaceId);
     const card = await seedAccount({
@@ -282,5 +290,174 @@ describe("default pay-from", () => {
       },
     });
     assert.equal(paidByLoan.statusCode, 201, paidByLoan.body);
+    const setAsidePaidByCard = await create({
+      type: "set_aside",
+      name: "Set-aside paid by a card",
+      defaultPayFromAccountId: card,
+      setAside: {},
+    });
+    assert.equal(setAsidePaidByCard.statusCode, 201, setAsidePaidByCard.body);
+
+    const saved = await app.inject({
+      method: "GET",
+      url: `/api/accounts/${setAsidePaidByCard.json<{ id: string }>().id}`,
+      headers: authHeaders(app, ids),
+    });
+    assert.equal(saved.json<Account>().defaultPayFromAccountId, card);
+    const unknown = await create({
+      type: "set_aside",
+      name: "Set-aside paid by nothing",
+      defaultPayFromAccountId: randomUUID(),
+      setAside: {},
+    });
+    assert.equal(unknown.statusCode, 400, unknown.body);
+  });
+});
+
+describe("set-aside accounts", () => {
+  let app: TestApp;
+  before(async () => {
+    app = await buildTestApp();
+  });
+  after(() => app.close());
+  beforeEach(truncateAll);
+
+  async function world() {
+    const ids = await seedWorkspaceAndUser();
+    const headers = authHeaders(app, ids);
+    const accountGroupId = await seedAccountGroup(ids.workspaceId);
+    return {
+      ids,
+      accountGroupId,
+      async create(name: string, setAside: Record<string, unknown>) {
+        return app.inject({
+          method: "POST",
+          url: "/api/accounts",
+          headers,
+          payload: {
+            type: "set_aside",
+            name,
+            currency: "USD",
+            accountGroupId,
+            excludeFromNetWorth: false,
+            setAside,
+          },
+        });
+      },
+      update(id: string, payload: Record<string, unknown>) {
+        return app.inject({
+          method: "PATCH",
+          url: `/api/accounts/${id}`,
+          headers,
+          payload: { accountGroupId, ...payload },
+        });
+      },
+      async plan(id: string): Promise<Account["setAside"]> {
+        const res = await app.inject({
+          method: "GET",
+          url: `/api/accounts/${id}`,
+          headers,
+        });
+        assert.equal(res.statusCode, 200, res.body);
+        return res.json<Account>().setAside;
+      },
+    };
+  }
+
+  it("creates one with or without a plan, and reports the plan back", async () => {
+    const w = await world();
+    const created = {
+      escrow: await w.create("Escrow", {
+        amountPerPeriod: "400.00",
+        frequency: "monthly",
+      }),
+      vacation: await w.create("Vacation", { goal: "3000" }),
+      // Blank strings are what the form sends for fields left empty.
+      rainyDay: await w.create("Rainy day", {
+        amountPerPeriod: "",
+        frequency: "",
+        goal: "",
+      }),
+    };
+    const ids: Record<string, string> = {};
+    for (const [key, res] of Object.entries(created)) {
+      assert.equal(res.statusCode, 201, res.body);
+      ids[key] = res.json<{ id: string }>().id;
+    }
+
+    assert.deepEqual(await w.plan(ids.escrow!), {
+      amountPerPeriod: "40000",
+      frequency: "monthly",
+      goal: null,
+    });
+    assert.deepEqual(await w.plan(ids.vacation!), {
+      amountPerPeriod: null,
+      frequency: null,
+      goal: "300000",
+    });
+    assert.deepEqual(await w.plan(ids.rainyDay!), {
+      amountPerPeriod: null,
+      frequency: null,
+      goal: null,
+    });
+  });
+
+  it("refuses half a plan, and amounts that aren't positive", async () => {
+    const w = await world();
+    for (const setAside of [
+      { amountPerPeriod: "400.00" },
+      { frequency: "monthly" },
+      { amountPerPeriod: "0", frequency: "monthly" },
+      { amountPerPeriod: "-400", frequency: "monthly" },
+      { goal: "0" },
+      { goal: "-3000" },
+    ]) {
+      const res = await w.create("Escrow", setAside);
+      assert.equal(
+        res.statusCode,
+        400,
+        `${JSON.stringify(setAside)}: ${res.body}`,
+      );
+    }
+  });
+
+  it("rewrites the plan as a whole, and keeps the type it was created with", async () => {
+    const w = await world();
+    const created = await w.create("Escrow", {
+      amountPerPeriod: "400.00",
+      frequency: "monthly",
+      goal: "5000",
+    });
+    const escrow = created.json<{ id: string }>().id;
+
+    const updated = await w.update(escrow, {
+      type: "set_aside",
+      name: "Escrow",
+      setAside: { goal: "6000" },
+    });
+    assert.equal(updated.statusCode, 204, updated.body);
+    assert.deepEqual(await w.plan(escrow), {
+      amountPerPeriod: null,
+      frequency: null,
+      goal: "600000",
+    });
+
+    const checking = await seedAccount({
+      workspaceId: w.ids.workspaceId,
+      accountGroupId: w.accountGroupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const intoChecking = await w.update(escrow, {
+      type: "checking_savings",
+      name: "Escrow",
+    });
+    assert.equal(intoChecking.statusCode, 400, intoChecking.body);
+    const intoSetAside = await w.update(checking, {
+      type: "set_aside",
+      name: "Checking",
+      setAside: {},
+    });
+    assert.equal(intoSetAside.statusCode, 400, intoSetAside.body);
   });
 });

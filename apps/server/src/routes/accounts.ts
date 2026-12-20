@@ -1,6 +1,7 @@
 import type {
   Account,
   AccountPicker,
+  AccountType,
   LoanDefaultLine,
   RecurringFrequency,
 } from "@fin/schemas";
@@ -67,9 +68,13 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!ccValid.ok) return reply.code(400).send({ error: ccValid.error });
 
-    // Loan: pre-validate the plan's pay-from (any account in the workspace)
-    // before opening the write tx. The plan row itself is created inside the tx.
-    if (body.type === "loan" && body.defaultPayFromAccountId) {
+    // Loan or set-aside: pre-validate the pay-from (any account in the
+    // workspace) before opening the write tx. A loan's plan row itself is
+    // created inside the tx.
+    if (
+      (body.type === "loan" || body.type === "set_aside") &&
+      body.defaultPayFromAccountId
+    ) {
       const { ok, error } = await validatePayFrom(
         body.defaultPayFromAccountId,
         req.auth.workspaceId,
@@ -78,6 +83,9 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error });
       }
     }
+
+    const setAside = setAsideColumns(body, body.currency);
+    if (!setAside.ok) return reply.code(400).send({ error: setAside.error });
 
     const result = await db.transaction(async (tx) => {
       let accountGroupId = body.accountGroupId;
@@ -111,9 +119,10 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
               ? parseMoney(body.creditLimit, body.currency)
               : null,
           defaultPayFromAccountId:
-            body.type === "credit_card" || body.type === "loan"
-              ? (body.defaultPayFromAccountId ?? null)
-              : null,
+            body.type === "checking_savings"
+              ? null
+              : (body.defaultPayFromAccountId ?? null),
+          ...setAside.columns,
           loanId,
           excludeFromNetWorth: body.excludeFromNetWorth ?? false,
         })
@@ -198,9 +207,12 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!ccValid.ok) return reply.code(400).send({ error: ccValid.error });
 
-    // Loan: pre-validate plan's pay-from up front (mirrors POST). The plan
-    // row update happens inside the tx below.
-    if (body.type === "loan" && body.defaultPayFromAccountId) {
+    // Loan or set-aside: pre-validate the pay-from up front (mirrors
+    // POST). A loan's plan row update happens inside the tx below.
+    if (
+      (body.type === "loan" || body.type === "set_aside") &&
+      body.defaultPayFromAccountId
+    ) {
       const { ok, error } = await validatePayFrom(
         body.defaultPayFromAccountId,
         req.auth.workspaceId,
@@ -209,6 +221,9 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
         return reply.code(400).send({ error });
       }
     }
+
+    const setAside = setAsideColumns(body, account.currency);
+    if (!setAside.ok) return reply.code(400).send({ error: setAside.error });
 
     // Compute balance delta up front (bail on parse error before DB writes).
     let delta = 0n;
@@ -262,9 +277,10 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
               ? parseMoney(body.creditLimit, account.currency)
               : null,
           defaultPayFromAccountId:
-            body.type === "credit_card" || body.type === "loan"
-              ? (body.defaultPayFromAccountId ?? null)
-              : null,
+            body.type === "checking_savings"
+              ? null
+              : (body.defaultPayFromAccountId ?? null),
+          ...setAside.columns,
           excludeFromNetWorth: body.excludeFromNetWorth ?? false,
           updatedAt: new Date(),
         })
@@ -423,6 +439,15 @@ async function fetchAccounts(
         "credit_limit",
       ),
       defaultPayFromAccountId: schema.accounts.defaultPayFromAccountId,
+      setAsideAmountPerPeriod: sql<
+        string | null
+      >`${schema.accounts.setAsideAmountPerPeriod}::text`.as(
+        "set_aside_amount_per_period",
+      ),
+      setAsideFrequency: schema.accounts.setAsideFrequency,
+      setAsideGoal: sql<
+        string | null
+      >`${schema.accounts.setAsideGoal}::text`.as("set_aside_goal"),
       presentBalance: presentBalanceSql.as("present_balance"),
       availableBalance: availableBalanceSql.as("available_balance"),
       archivedAt: schema.accounts.archivedAt,
@@ -561,7 +586,16 @@ function rowToResponse(
   linesByPlan: Map<string, LoanDefaultLine[]>,
   pickersByAccount: Map<string, AccountPicker[]>,
 ): Account {
-  const { loanId, amountPerPeriod, frequency, archivedAt, ...rest } = row;
+  const {
+    loanId,
+    amountPerPeriod,
+    frequency,
+    setAsideAmountPerPeriod,
+    setAsideFrequency,
+    setAsideGoal,
+    archivedAt,
+    ...rest
+  } = row;
   return {
     ...rest,
     archivedAt: archivedAt?.toISOString() ?? null,
@@ -575,6 +609,14 @@ function rowToResponse(
           defaultLines: linesByPlan.get(loanId) ?? [],
         }
       : null,
+    setAside:
+      row.type === "set_aside"
+        ? {
+            amountPerPeriod: setAsideAmountPerPeriod,
+            frequency: setAsideFrequency,
+            goal: setAsideGoal,
+          }
+        : null,
   };
 }
 
@@ -583,9 +625,12 @@ type AccountRow = {
   accountGroupId: string;
   name: string;
   currency: string;
-  type: "checking_savings" | "credit_card" | "loan";
+  type: AccountType;
   creditLimit: string | null;
   defaultPayFromAccountId: string | null;
+  setAsideAmountPerPeriod: string | null;
+  setAsideFrequency: RecurringFrequency | null;
+  setAsideGoal: string | null;
   presentBalance: string;
   availableBalance: string;
   archivedAt: Date | null;
@@ -610,6 +655,56 @@ async function validateCcFields(
     return validatePayFrom(body.defaultPayFromAccountId, workspaceId);
   }
   return { ok: true };
+}
+
+/**
+ * A set-aside's plan as account columns, parsed into minor units. Every
+ * other type gets nulls, so a write always sets all three. The schema
+ * already makes the amount and the frequency come together.
+ */
+function setAsideColumns(
+  body: CreateAccountBody | UpdateAccountBody,
+  currency: string,
+):
+  | {
+      ok: true;
+      columns: {
+        setAsideAmountPerPeriod: bigint | null;
+        setAsideFrequency: RecurringFrequency | null;
+        setAsideGoal: bigint | null;
+      };
+    }
+  | { ok: false; error: string } {
+  if (body.type !== "set_aside") {
+    return {
+      ok: true,
+      columns: {
+        setAsideAmountPerPeriod: null,
+        setAsideFrequency: null,
+        setAsideGoal: null,
+      },
+    };
+  }
+  const { amountPerPeriod, frequency, goal } = body.setAside;
+  const amountMinor =
+    amountPerPeriod === undefined
+      ? null
+      : parseMoney(amountPerPeriod, currency);
+  if (amountMinor !== null && amountMinor <= 0n) {
+    return { ok: false, error: "Amount per period must be positive" };
+  }
+  const goalMinor = goal === undefined ? null : parseMoney(goal, currency);
+  if (goalMinor !== null && goalMinor <= 0n) {
+    return { ok: false, error: "Goal must be positive" };
+  }
+  return {
+    ok: true,
+    columns: {
+      setAsideAmountPerPeriod: amountMinor,
+      setAsideFrequency: frequency ?? null,
+      setAsideGoal: goalMinor,
+    },
+  };
 }
 
 // A default pay-from can be any account in the workspace.
