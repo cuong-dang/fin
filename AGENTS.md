@@ -66,6 +66,9 @@ Signed `bigint` minor units, always. No floats touching stored amounts.
   `formatMoneyPlain` (plain decimal, no symbol or grouping). Its
   calculator ([apps/web/src/components/money-calculator/engine.ts])
   is exact too: bigint-scaled decimals, rounding like `parseMoney`.
+- An optional money field where blank means something of its own (no
+  goal, a variable amount) passes `clearable`. On a phone its ✕ is the
+  only way back to blank, since the keypad always commits a number.
 
 ## Dates
 

@@ -85,6 +85,7 @@ export function SetAsidePlanFields({
   return (
     <>
       <MoneyField
+        clearable
         label="Amount per period"
         min={0}
         required={false}
@@ -99,6 +100,7 @@ export function SetAsidePlanFields({
         onChange={(v: RecurringFrequency | null) => v && setFrequency(v)}
       />
       <MoneyField
+        clearable
         description="The balance you're saving toward."
         label="Goal"
         min={0}
