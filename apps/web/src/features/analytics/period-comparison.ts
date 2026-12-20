@@ -3,13 +3,15 @@
  * "this period vs. prior period(s)" cumulative chart.
  *
  * Pure functions — no React, no fetching. The caller (chart
- * component) feeds these ranges into the daily cash-flow endpoint
- * and reshapes the response into one cumulative series per period,
- * indexed by day-of-period.
+ * component) feeds these ranges into the daily cash-flow endpoint,
+ * and `comparisonRows` reshapes the responses into one cumulative
+ * series per period, indexed by day-of-period.
  *
  * Sunday is the first day of the week, matching the existing
  * GranularityToggle and `defaultRange`.
  */
+
+import type { AnalyticsChartResponse, ChartItem } from "@fin/schemas";
 
 import { localDateKey } from "../../lib/dates";
 
@@ -206,4 +208,100 @@ export function monthOfPeriod(
     number,
   ];
   return (by - sy) * 12 + (bm - sm) + 1;
+}
+
+/**
+ * The items across every period's response, once each and by name:
+ * what the chart's category filter lists.
+ */
+export function comparisonItems(
+  responses: (AnalyticsChartResponse | undefined)[],
+): ChartItem[] {
+  const names = new Map<string, string>();
+  for (const item of responses.flatMap((res) => res?.items ?? [])) {
+    names.set(item.id, item.name);
+  }
+  return [...names]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** One chart row: a day of the period, then each period's running
+ *  total under its label. */
+export type ComparisonRow = Record<string, number> & { day: number };
+
+/**
+ * Reshape the periods' responses into one row per day-of-period
+ * across all periods. Each period contributes a cumulative-sum series
+ * keyed by its label, of the items not in `hiddenIds`.
+ *
+ * Each period's line is drawn from day 1 to the global maxDay across
+ * all periods. Days with no transactions inherit the prior day's
+ * running total (line stays continuous); days past a period's last
+ * bucket also inherit it (line extends flat so the visual comparison
+ * lasts the full width of the chart). A prior period with nothing
+ * shown draws no line. With nothing shown in any period, there are no
+ * rows.
+ */
+export function comparisonRows(
+  periods: Period[],
+  responses: (AnalyticsChartResponse | undefined)[],
+  hiddenIds: readonly string[],
+  bucketIndex: (bucketLabel: string, periodStart: string) => number,
+): ComparisonRow[] {
+  // First pass: per-period bucketed deltas + each period's extent. The
+  // extent is the bucket index the line should draw up to:
+  //   - Current (in-progress): today's bucket-of-period, regardless of
+  //     whether there's actually data through today. A spend-free
+  //     Friday should still see the line extend out to Friday at the
+  //     prior running total, not stop at Thursday.
+  //   - Prior (closed): the last bucket with data — the period's full
+  //     real span (e.g., 30 or 31 for a calendar month, 12 for a year).
+  // A bucket with only hidden items in it counts as no data.
+  const deltas = periods.map((period, i) => {
+    const res = responses[i];
+    const shown = comparisonItems([res])
+      .map((item) => item.id)
+      .filter((id) => !hiddenIds.includes(id));
+    const dailyDelta = new Map<number, number>();
+    let lastBucketDay = 0;
+    for (const b of res?.buckets ?? []) {
+      const values = shown
+        .map((id) => b[id])
+        .filter((v): v is number => typeof v === "number");
+      if (values.length === 0) continue;
+      const day = bucketIndex(String(b.period), period.start);
+      if (day < 1) continue;
+      const delta = values.reduce((sum, v) => sum + v, 0);
+      dailyDelta.set(day, (dailyDelta.get(day) ?? 0) + delta);
+      if (day > lastBucketDay) lastBucketDay = day;
+    }
+    const extent = period.isCurrent
+      ? bucketIndex(period.end, period.start)
+      : lastBucketDay;
+    return { period, dailyDelta, extent };
+  });
+
+  if (deltas.every((d) => d.dailyDelta.size === 0)) return [];
+  const maxDay = deltas.reduce((m, d) => Math.max(m, d.extent), 0);
+
+  // Second pass: walk every day for each period. Prior (closed) periods
+  // run to `maxDay` and inherit their last running total past their
+  // own last bucket — line extends flat to the chart's right edge so
+  // the visual comparison spans the full width. The *current*
+  // (in-progress) period stops at today so the line ends honestly
+  // rather than implying a flat plateau into the future.
+  const rows: ComparisonRow[] = Array.from({ length: maxDay }, (_, i) => ({
+    day: i + 1,
+  }));
+  for (const { period, dailyDelta, extent } of deltas) {
+    if (extent === 0) continue;
+    const stop = period.isCurrent ? extent : maxDay;
+    let running = 0;
+    for (let day = 1; day <= stop; day++) {
+      running += dailyDelta.get(day) ?? 0;
+      rows[day - 1]![period.label] = running;
+    }
+  }
+  return rows;
 }
