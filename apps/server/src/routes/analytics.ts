@@ -16,21 +16,25 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
 
   /**
-   * "Cash flow" chart data. Three directions, ten dimensions. What
+   * "Cash flow" chart data. Three directions, eleven dimensions. What
    * each direction counts, and how out and in add up to net, is on
    * `cashFlowQuery` in @fin/schemas.
    *
    * **out**
-   *   - outTop: 3 stacks per period: expense, loan (the principal of
-   *     loan payments) and bill.
+   *   - outTop: 4 stacks per period: expense, loan (the principal of
+   *     loan payments), bill and set-aside (money moved into
+   *     set-asides, less money moved back).
    *   - outCategories: all of out by category, plus the principal of
-   *     loan payments as one item. Adds up to net's `out`.
+   *     loan payments and the set-asides as one item each. Adds up to
+   *     net's `out`.
    *   - outExpenses: the expense stack, by category.
    *   - outExpensesByCategory: one category's subcategory breakdown
    *     (requires `categoryId`). With `subcategoryId`, restricted to
    *     that one subcategory (single series).
    *   - outLoans: the loan stack, per loan account. With `loanId`,
    *     restricted to one loan (single series).
+   *   - outSetAsides: the set-aside stack, per set-aside. With
+   *     `setAsideId`, restricted to one set-aside (single series).
    *   - outBills: stacked by bill type (utility / subscription /
    *     other).
    *   - outBillsByType: per-bill stacks within one bill type (requires
@@ -49,8 +53,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *     `net`.
    *
    * Every dimension reads one list of entries, `cashFlowEntries` in
-   * lib/analytics.ts: the lines and loan payments and disbursements
-   * that move money on checking/savings and credit-card accounts.
+   * lib/analytics.ts: the lines, and the transfers to and from loans
+   * and set-asides, that move money on checking/savings and
+   * credit-card accounts.
    */
   app.get("/cash-flow", async (req, reply): Promise<AnalyticsChartResponse> => {
     const params = cashFlowQuery.parse(req.query);

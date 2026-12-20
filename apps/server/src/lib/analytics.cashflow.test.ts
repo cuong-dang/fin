@@ -24,6 +24,7 @@ import {
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
   NO_SUBCATEGORY,
+  SET_ASIDES,
 } from "@fin/schemas";
 
 import {
@@ -37,7 +38,7 @@ import {
   truncateAll,
   usd,
 } from "../test/helpers.js";
-import { runCashFlow } from "./analytics.js";
+import { runCashFlow, runCategoryTag } from "./analytics.js";
 
 // March + April. Aggregation tests seed in both months (2 in March,
 // 1 in April is the common pattern) so a regression in either bucket
@@ -1912,5 +1913,229 @@ describe("runCashFlow — outCategories / inTop (net, item by item)", () => {
     // The card's group alone: its cashback.
     const cards = await run(workspaceId, "inTop", [cardGroupId]);
     assert.deepEqual(cards.buckets, [{ period: "2026-03", [cashback]: 25 }]);
+  });
+});
+
+describe("runCashFlow — set-asides", () => {
+  beforeEach(truncateAll);
+
+  /**
+   * Checking and a card, two set-asides (escrow and a vacation fund)
+   * and a mortgage.
+   *
+   * March: $3000 of salary; $400 into escrow; $100 into the vacation
+   * fund, and $50 more in and back out across a week boundary. Escrow
+   * pays $1200 of property tax and earns $5 of interest.
+   *
+   * April: $400 into escrow; a $300 trip on the card, paid off with
+   * $300 back from the vacation fund; $100 from escrow to the
+   * mortgage. Plus a deposit that's still pending.
+   */
+  async function seedWorld() {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const cardGroupId = await seedAccountGroup(workspaceId, "Cards");
+    const account = (
+      name: string,
+      type: "checking_savings" | "credit_card" | "loan" | "set_aside",
+      accountGroupId = groupId,
+    ) => seedAccount({ workspaceId, accountGroupId, name, type });
+    const checking = await account("Checking", "checking_savings");
+    const card = await account("Card", "credit_card", cardGroupId);
+    const escrow = await account("Escrow", "set_aside");
+    const vacation = await account("Vacation", "set_aside");
+    const mortgage = await account("Mortgage", "loan");
+    const salary = await seedCategory(workspaceId, "Salary", "income");
+    const interest = await seedCategory(workspaceId, "Interest", "income");
+    const propertyTax = await seedCategory(
+      workspaceId,
+      "Property tax",
+      "expense",
+    );
+    const travel = await seedCategory(workspaceId, "Travel", "expense");
+
+    const transfer = (
+      date: string | null,
+      from: string,
+      to: string,
+      amount: number,
+    ) =>
+      seedTransaction({
+        workspaceId,
+        userId,
+        date,
+        type: "transfer",
+        legs: [
+          { accountId: from, amount: -usd(amount) },
+          { accountId: to, amount: usd(amount) },
+        ],
+      });
+
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-01",
+      type: "income",
+      legs: [{ accountId: checking, amount: usd(3000) }],
+      lines: [{ categoryId: salary, amount: usd(3000) }],
+    });
+    await transfer("2026-03-05", checking, escrow, 400);
+    await transfer("2026-03-06", checking, vacation, 100);
+    await transfer("2026-03-20", checking, vacation, 50);
+    await transfer("2026-03-23", vacation, checking, 50);
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-10",
+      type: "expense",
+      legs: [{ accountId: escrow, amount: -usd(1200) }],
+      lines: [{ categoryId: propertyTax, amount: usd(1200) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-31",
+      type: "income",
+      legs: [{ accountId: escrow, amount: usd(5) }],
+      lines: [{ categoryId: interest, amount: usd(5) }],
+    });
+
+    await transfer("2026-04-05", checking, escrow, 400);
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-04-10",
+      type: "expense",
+      legs: [{ accountId: card, amount: -usd(300) }],
+      lines: [{ categoryId: travel, amount: usd(300) }],
+    });
+    await transfer("2026-04-12", vacation, card, 300);
+    await transfer("2026-04-20", escrow, mortgage, 100);
+    await transfer(null, checking, escrow, 999);
+
+    return {
+      workspaceId,
+      cardGroupId,
+      escrow,
+      vacation,
+      salary,
+      propertyTax,
+      travel,
+    };
+  }
+
+  const run = (
+    workspaceId: string,
+    dimension: CashFlowDimension,
+    extra: {
+      granularity?: "weekly" | "monthly";
+      accountGroupIds?: string[];
+      setAsideId?: string;
+    } = {},
+  ) =>
+    runCashFlow(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        dimension,
+        ...WINDOW,
+        ...extra,
+      },
+      workspaceId,
+    );
+
+  it("counts money moved in as out, and money moved back against it", async () => {
+    const w = await seedWorld();
+
+    // The round trip cancels; April's $300 back offsets its $400 in.
+    assert.deepEqual((await run(w.workspaceId, "outTop")).buckets, [
+      { period: "2026-03", setAside: 500 },
+      { period: "2026-04", expense: 300, setAside: 100 },
+    ]);
+    const categories = await run(w.workspaceId, "outCategories");
+    assert.deepEqual(categories.items, [
+      SET_ASIDES,
+      { id: w.travel, name: "Travel" },
+    ]);
+    assert.deepEqual(categories.buckets, [
+      { period: "2026-03", [SET_ASIDES.id]: 500 },
+      { period: "2026-04", [SET_ASIDES.id]: 100, [w.travel]: 300 },
+    ]);
+    // What left the everyday accounts: March kept $2500 of the salary,
+    // and April lost $400 into escrow and $300 to the trip but got $300
+    // back.
+    assert.deepEqual((await run(w.workspaceId, "net")).buckets, [
+      { period: "2026-03", in: 3000, out: -500, net: 2500 },
+      { period: "2026-04", in: 0, out: -400, net: -400 },
+    ]);
+
+    // Only the card's group: the trip and the $300 that paid it off.
+    const cards = await run(w.workspaceId, "outCategories", {
+      accountGroupIds: [w.cardGroupId],
+    });
+    assert.deepEqual(cards.buckets, [
+      { period: "2026-04", [SET_ASIDES.id]: -300, [w.travel]: 300 },
+    ]);
+  });
+
+  it("breaks the set-asides out per account, or one alone with setAsideId", async () => {
+    const w = await seedWorld();
+
+    const all = await run(w.workspaceId, "outSetAsides");
+    assert.deepEqual(all.items, [
+      { id: w.escrow, name: "Escrow" },
+      { id: w.vacation, name: "Vacation" },
+    ]);
+    assert.deepEqual(all.buckets, [
+      { period: "2026-03", [w.escrow]: 400, [w.vacation]: 100 },
+      { period: "2026-04", [w.escrow]: 400, [w.vacation]: -300 },
+    ]);
+    const vacation = await run(w.workspaceId, "outSetAsides", {
+      setAsideId: w.vacation,
+    });
+    assert.deepEqual(vacation.buckets, [
+      { period: "2026-03", [w.vacation]: 100 },
+      { period: "2026-04", [w.vacation]: -300 },
+    ]);
+  });
+
+  it("leaves out what happens on a set-aside, which the category charts count", async () => {
+    const w = await seedWorld();
+
+    // Escrow's interest isn't cash in; its tax and the move to the
+    // mortgage aren't cash out (outTop above has no March expense).
+    assert.deepEqual((await run(w.workspaceId, "inTop")).buckets, [
+      { period: "2026-03", [w.salary]: 3000 },
+    ]);
+    assert.deepEqual((await run(w.workspaceId, "outLoans")).buckets, []);
+
+    const spending = await runCategoryTag(
+      {
+        granularity: "monthly",
+        currency: "USD",
+        direction: "expense",
+        ...WINDOW,
+      },
+      w.workspaceId,
+    );
+    assert.deepEqual(spending.buckets, [
+      { period: "2026-03", [w.propertyTax]: 1200 },
+      { period: "2026-04", [w.travel]: 300 },
+    ]);
+  });
+
+  it("adds up to the same total weekly as monthly", async () => {
+    const w = await seedWorld();
+    const setAsideTotal = async (granularity: "weekly" | "monthly") => {
+      const res = await run(w.workspaceId, "outCategories", { granularity });
+      return res.buckets.reduce(
+        (sum, b) => sum + ((b[SET_ASIDES.id] as number | undefined) ?? 0),
+        0,
+      );
+    };
+
+    // The $50 round trip lands in two weeks but one month.
+    assert.equal(await setAsideTotal("weekly"), 600);
+    assert.equal(await setAsideTotal("monthly"), 600);
   });
 });
