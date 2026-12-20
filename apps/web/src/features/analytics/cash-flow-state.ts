@@ -10,12 +10,16 @@ import {
 
 export type Direction = "out" | "in" | "net";
 
+/** Out's top-level stacks, as `outTop` ids them. */
+type Bucket = "expense" | "loan" | "setAside" | "bill";
+
 export type DrillSegment =
-  | { kind: "bucket"; id: "expense" | "loan" | "bill" }
+  | { kind: "bucket"; id: Bucket }
   | { kind: "category"; id: string; label: string }
   | { kind: "subcategory"; id: string; label: string }
   | { kind: "billType"; id: BillType }
   | { kind: "loanEntity"; id: string; label: string }
+  | { kind: "setAsideEntity"; id: string; label: string }
   | { kind: "billEntity"; id: string; label: string };
 
 export type ChartState = {
@@ -36,11 +40,16 @@ export const DIRECTION_LABEL: Record<Direction, string> = {
 // of loan payments. We surface it as "Other" so it doesn't read as
 // "all expenses" (the by-category chart uses "Expense" for that
 // universe). Wire id stays "expense" for back-compat.
-const BUCKET_LABEL: Record<"expense" | "loan" | "bill", string> = {
+const BUCKET_LABEL: Record<Bucket, string> = {
   expense: "Other",
   loan: "Loan",
+  setAside: "Set-asides",
   bill: "Bill",
 };
+
+function isBucket(id: string): id is Bucket {
+  return Object.hasOwn(BUCKET_LABEL, id);
+}
 
 const BILL_TYPE_LABEL: Record<BillType, string> = {
   utility: "Utility",
@@ -58,6 +67,7 @@ export function crumbLabel(seg: DrillSegment): string {
     case "category":
     case "subcategory":
     case "loanEntity":
+    case "setAsideEntity":
     case "billEntity":
       return seg.label;
   }
@@ -73,7 +83,7 @@ export function crumbLabel(seg: DrillSegment): string {
 export function displayItemName(state: ChartState, item: ChartItem): string {
   const { direction, drill } = state;
   if (direction === "out" && drill.length === 0) {
-    return BUCKET_LABEL[item.id as "expense" | "loan" | "bill"] ?? item.name;
+    return isBucket(item.id) ? BUCKET_LABEL[item.id] : item.name;
   }
   const bucket = drill[0];
   if (
@@ -175,6 +185,14 @@ export function stateToQuery(
     return { ...common, dimension: "outLoans" };
   }
 
+  if (bucket.id === "setAside") {
+    const entity = drill[1];
+    if (entity && entity.kind === "setAsideEntity") {
+      return { ...common, dimension: "outSetAsides", setAsideId: entity.id };
+    }
+    return { ...common, dimension: "outSetAsides" };
+  }
+
   // bucket.id === "bill"
   const typeSeg = drill[1];
   if (!typeSeg || typeSeg.kind !== "billType") {
@@ -221,10 +239,7 @@ export function interpretItem(
 
   if (direction === "out") {
     if (drill.length === 0) {
-      if (item.id === "expense" || item.id === "loan" || item.id === "bill") {
-        return { kind: "bucket", id: item.id };
-      }
-      return null;
+      return isBucket(item.id) ? { kind: "bucket", id: item.id } : null;
     }
     const bucket = drill[0];
     if (bucket?.kind !== "bucket") return null;
@@ -241,6 +256,12 @@ export function interpretItem(
     if (bucket.id === "loan") {
       if (drill.length === 1) {
         return { kind: "loanEntity", id: item.id, label: item.name };
+      }
+      return null;
+    }
+    if (bucket.id === "setAside") {
+      if (drill.length === 1) {
+        return { kind: "setAsideEntity", id: item.id, label: item.name };
       }
       return null;
     }
@@ -280,6 +301,9 @@ export function isLeaf(state: ChartState): boolean {
     return drill.some((s) => s.kind === "subcategory");
   }
   if (bucket.id === "loan") return drill.some((s) => s.kind === "loanEntity");
+  if (bucket.id === "setAside") {
+    return drill.some((s) => s.kind === "setAsideEntity");
+  }
   if (bucket.id === "bill") return drill.some((s) => s.kind === "billEntity");
   return true;
 }

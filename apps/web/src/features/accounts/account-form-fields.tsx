@@ -56,6 +56,71 @@ export function CcFields({
   );
 }
 
+/**
+ * A set-aside's plan, every field optional, and its default pay-from.
+ * The frequency belongs to the amount: it's disabled without one, and
+ * the form sends it only along with one.
+ */
+export function SetAsidePlanFields({
+  amountPerPeriod,
+  setAmountPerPeriod,
+  frequency,
+  setFrequency,
+  goal,
+  setGoal,
+  defaultPayFromAccountId,
+  setDefaultPayFromAccountId,
+  payFromAccounts,
+}: {
+  amountPerPeriod: string;
+  setAmountPerPeriod: (v: string) => void;
+  frequency: RecurringFrequency;
+  setFrequency: (v: RecurringFrequency) => void;
+  goal: string;
+  setGoal: (v: string) => void;
+  defaultPayFromAccountId: string;
+  setDefaultPayFromAccountId: (v: string) => void;
+  payFromAccounts: Account[];
+}) {
+  return (
+    <>
+      <MoneyField
+        label="Amount per period"
+        min={0}
+        required={false}
+        value={amountPerPeriod}
+        onChange={setAmountPerPeriod}
+      />
+      <Select
+        data={RECURRING_FREQUENCY_OPTIONS}
+        disabled={!amountPerPeriod}
+        label="Frequency"
+        value={frequency}
+        onChange={(v: RecurringFrequency | null) => v && setFrequency(v)}
+      />
+      <MoneyField
+        description="The balance you're saving toward."
+        label="Goal"
+        min={0}
+        required={false}
+        value={goal}
+        onChange={setGoal}
+      />
+      {payFromAccounts.length > 0 && (
+        <AccountSelect
+          accounts={payFromAccounts}
+          allowNone
+          description="Pre-fills the source account when paying into this set-aside."
+          label="Default pay-from account"
+          picker="payment_from"
+          value={defaultPayFromAccountId}
+          onChange={setDefaultPayFromAccountId}
+        />
+      )}
+    </>
+  );
+}
+
 export function LoanPlanFields({
   amountPerPeriod,
   setAmountPerPeriod,

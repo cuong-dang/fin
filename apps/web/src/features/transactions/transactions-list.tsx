@@ -51,7 +51,7 @@ import { Check, ChevronDown, ChevronRight, GripVertical } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 
-import { categoryLabel, isDebtPayment, primaryLabel } from "./tx-display";
+import { categoryLabel, isPayment, primaryLabel } from "./tx-display";
 
 export function TransactionsList({
   accountId,
@@ -493,15 +493,14 @@ function displayShape(
       // landed at the destination ($89). For pure transfers (no lines)
       // |outLeg| === inLeg, so this is a no-op in the common case.
       //
-      // Payments to a debt account (CC / loan): the destination is the
+      // Payments (to a CC, a loan or a set-aside): the destination is the
       // "subject" (handled by primaryLabel as "{name} payment"), so meta
       // only needs to show the source. For pure transfers, show the full
       // source → destination flow.
-      const isPayment = isDebtPayment(inLeg);
       return {
         amount: -BigInt(outLeg.amount),
         currency: outLeg.accountCurrency,
-        accountLabel: isPayment
+        accountLabel: isPayment(inLeg)
           ? outLeg.accountName
           : `${outLeg.accountName} → ${inLeg.accountName}`,
       };

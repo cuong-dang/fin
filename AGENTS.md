@@ -109,8 +109,8 @@ regardless of viewer tz.
   amount, so transfers between currencies are refused until it carries
   what arrived too.
 - The server has no account-type rules: a transfer can come from a
-  loan, and any account can be a card's or a loan's default pay-from or
-  a bill's default account.
+  loan, and any account can be a card's, a loan's or a set-aside's
+  default pay-from or a bill's default account.
 - Full create/update goes through `insertLegsAndLines` in
   [apps/server/src/lib/transactions-write.ts]. Update rewrites rather
   than diffs — DELETE legs+lines then re-insert with the new payload.
@@ -122,11 +122,12 @@ Pick accounts with `AccountSelect`
 Transfer from, Transfer to and Payment from pickers pass `picker`:
 they list the accounts ticked for it in Settings › Account pickers,
 then "Show all accounts". Refunds use the Expense list. Payment from
-is the Payment tab's source for cards, loans and bills alike, and the
-list for a card's, loan's or bill's default pay-from. Only the pickers
-for which card or loan to pay go by account type, and they pass no
-`picker`. Any active account can be ticked anywhere. Archived accounts
-are left out of every picker except as the current value.
+is the Payment tab's source for cards, loans, set-asides and bills
+alike, and the list for a card's, loan's, set-aside's or bill's
+default pay-from. Only the pickers for which card, loan or set-aside
+to pay go by account type, and they pass no `picker`. Any active
+account can be ticked anywhere. Archived accounts are left out of
+every picker except as the current value.
 
 Ticks live in `account_pickers`, shared across the workspace. New
 accounts start ticked by type (`defaultPickers` in

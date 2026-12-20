@@ -34,6 +34,11 @@ export const emptyAsUndefined = (v: unknown) =>
 
 export const optionalUuid = z.preprocess(emptyAsUndefined, z.uuid().optional());
 
+export const optionalMoneyString = z.preprocess(
+  emptyAsUndefined,
+  moneyString.optional(),
+);
+
 export const optionalTrimmedString = (min: number, max: number) =>
   z.preprocess(
     emptyAsUndefined,

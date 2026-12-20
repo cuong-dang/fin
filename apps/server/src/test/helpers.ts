@@ -11,7 +11,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import type { AccountPicker } from "@fin/schemas";
+import type { AccountPicker, AccountType } from "@fin/schemas";
 import { sql } from "drizzle-orm";
 
 import { db, schema } from "../db/index.js";
@@ -90,7 +90,7 @@ export type SeedAccountOpts = {
   workspaceId: string;
   accountGroupId: string;
   name: string;
-  type: "checking_savings" | "credit_card" | "loan";
+  type: AccountType;
   currency?: string;
   creditLimit?: bigint;
   loanId?: string;

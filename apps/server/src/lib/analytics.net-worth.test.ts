@@ -110,3 +110,56 @@ describe("runNetWorth — refunds and pending transactions", () => {
     });
   });
 });
+
+describe("runNetWorth — set-asides", () => {
+  beforeEach(truncateAll);
+
+  it("counts one as an asset, like checking", async () => {
+    const { workspaceId, userId } = await seedWorkspaceAndUser();
+    const groupId = await seedAccountGroup(workspaceId);
+    const checking = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const escrow = await seedAccount({
+      workspaceId,
+      accountGroupId: groupId,
+      name: "Escrow",
+      type: "set_aside",
+    });
+    const salary = await seedCategory(workspaceId, "Salary", "income");
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-01-15",
+      type: "income",
+      legs: [{ accountId: checking, amount: usd(1000) }],
+      lines: [{ categoryId: salary, amount: usd(1000) }],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-03-05",
+      type: "transfer",
+      legs: [
+        { accountId: checking, amount: -usd(400) },
+        { accountId: escrow, amount: usd(400) },
+      ],
+    });
+
+    const res = await runNetWorth(
+      {
+        granularity: "monthly",
+        start: "2026-03-01",
+        end: "2026-03-31",
+        currency: "USD",
+      },
+      workspaceId,
+    );
+    assert.deepEqual(res.buckets, [
+      { period: "2026-03", assets: 1000, liabilities: 0, net: 1000 },
+    ]);
+  });
+});

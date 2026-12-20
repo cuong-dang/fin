@@ -7,5 +7,6 @@ export * from "./budgets.js";
 export * from "./categories.js";
 export * from "./common.js";
 export * from "./loans.js";
+export * from "./set-asides.js";
 export * from "./tags.js";
 export * from "./transactions.js";

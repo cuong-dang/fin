@@ -101,6 +101,8 @@ function EditForm({
     },
   });
 
+  // A loan's plan, or a set-aside's, whose parts may each be unset.
+  const plan = account.loan ?? account.setAside;
   const initialValues: InitialAccountValues = {
     type: account.type,
     name: account.name,
@@ -112,10 +114,10 @@ function EditForm({
       ? formatMoneyPlain(BigInt(account.creditLimit), account.currency)
       : "",
     defaultPayFromAccountId: account.defaultPayFromAccountId ?? "",
-    amountPerPeriod: account.loan
-      ? formatMoneyPlain(BigInt(account.loan.amountPerPeriod), account.currency)
+    amountPerPeriod: plan?.amountPerPeriod
+      ? formatMoneyPlain(BigInt(plan.amountPerPeriod), account.currency)
       : "",
-    frequency: account.loan?.frequency ?? "monthly",
+    frequency: plan?.frequency ?? "monthly",
     loanLines: account.loan
       ? account.loan.defaultLines.map((l) => ({
           amount: l.amount
@@ -128,6 +130,9 @@ function EditForm({
           tagNames: l.tags.map((t) => t.name),
         }))
       : [],
+    goal: account.setAside?.goal
+      ? formatMoneyPlain(BigInt(account.setAside.goal), account.currency)
+      : "",
     excludeFromNetWorth: account.excludeFromNetWorth,
   };
 

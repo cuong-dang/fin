@@ -58,15 +58,26 @@ export const LOAN_DISBURSEMENTS = {
   name: "(Loan disbursements)",
 } as const satisfies ChartItem;
 
-const MADE_UP_ITEMS: readonly ChartItem[] = [
+/**
+ * Cash flow's out: money moved from an everyday account into a
+ * set-aside, less money moved back.
+ */
+export const SET_ASIDES = {
+  id: "setAsides",
+  name: "(Set-asides)",
+} as const satisfies ChartItem;
+
+/** Every made-up row, for naming one by its id. */
+export const MADE_UP_ITEMS: readonly ChartItem[] = [
   NO_SUBCATEGORY,
   LOAN_PRINCIPAL,
   LOAN_DISBURSEMENTS,
+  SET_ASIDES,
 ];
 
 /**
  * True for a chart's made-up row. There's nothing to drill into: its
- * id names no category, subcategory, bill or loan.
+ * id names no category, subcategory, bill or account.
  */
 export function isMadeUpItem(item: ChartItem): boolean {
   return MADE_UP_ITEMS.some((m) => m.id === item.id);
@@ -82,11 +93,12 @@ export function isMadeUpItem(item: ChartItem): boolean {
  */
 export const cashFlowDimension = z.enum([
   // direction=out
-  "outTop", // 3 stacks: expense / loan / bill
-  "outCategories", // all of out by category, plus LOAN_PRINCIPAL
+  "outTop", // 4 stacks: expense / loan / bill / setAside
+  "outCategories", // all of out by category, plus LOAN_PRINCIPAL and SET_ASIDES
   "outExpenses", // the expense stack, by category
   "outExpensesByCategory", // one category → subcategory stack (requires categoryId; with subcategoryId → single series)
   "outLoans", // per-loan stacks (with loanId → single series)
+  "outSetAsides", // per-set-aside stacks (with setAsideId → single series)
   "outBills", // 3 stacks: utility / subscription / other
   "outBillsByType", // one bill type → per-bill stack (requires billType; with billId → single series)
   // direction=in
@@ -105,17 +117,23 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  * period. Only legs on checking/savings and credit-card accounts, the
  * everyday accounts, count.
  *
- * Out and in mirror each other. Each is its categories plus one loan
- * item, and each adds up to its bar in `net`:
+ * Out and in mirror each other. Each is its categories plus a made-up
+ * item for each kind of money with no category, and each adds up to
+ * its bar in `net`:
  *
- *   out = expense categories + (Loan principal)     = net's `out`
- *   in  = income categories  + (Loan disbursements) = net's `in`
+ *   out = expense categories + (Loan principal) + (Set-asides)
+ *   in  = income categories  + (Loan disbursements)
  *
  * - Expense categories: expenses and bill charges paid from an
  *   everyday account, less their refunds, and the lines of a transfer
  *   from one, such as a loan payment's interest and fees.
  * - (Loan principal), `LOAN_PRINCIPAL`: the rest of each payment from
  *   an everyday account to a loan.
+ * - (Set-asides), `SET_ASIDES`: money moved from an everyday account
+ *   into a set-aside, less money moved back. Money set aside is spoken
+ *   for, so it counts as out when it goes in. Moving it back undoes
+ *   that rather than counting as in, so a round trip cancels out, and
+ *   a period where more came back than went in has it negative.
  * - Income categories: income landing on an everyday account.
  * - (Loan disbursements), `LOAN_DISBURSEMENTS`: money moved from a
  *   loan into an everyday account.
@@ -123,12 +141,15 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  * `outCategories` and `inTop` return exactly these items, so with
  * every item counted they add up to `net`'s bars; the Cash flow pace
  * chart's category filter relies on that. `outTop` splits the same out
- * into bill, loan and expense.
+ * into expense, loan, bill and set-aside.
  *
  * Counted nowhere: the rest of a transfer between everyday accounts (a
  * card payment has no lines: card purchases count when they're made),
  * anything only on a loan account (a purchase charged to a loan counts
- * as it's paid off), adjustments and pending transactions.
+ * as it's paid off) or a set-aside (spending from one, such as escrow
+ * paying the tax, counted as the money went in, and its income stays
+ * set aside), transfers between those two kinds of account,
+ * adjustments and pending transactions.
  *
  * `net` returns `in`, `out` (signed negative) and their sum, `net`.
  */
@@ -147,11 +168,13 @@ export const cashFlowQuery = baseChartQuery.extend({
   // - billType       : required for `outBillsByType`.
   // - billId         : restricts `outBillsByType` to one specific bill (leaf, single series).
   // - loanId         : restricts `outLoans` to one specific loan (leaf, single series).
+  // - setAsideId     : restricts `outSetAsides` to one set-aside (leaf, single series).
   categoryId: optionalUuid,
   subcategoryId: optionalUuid,
   billType: billType.optional(),
   billId: optionalUuid,
   loanId: optionalUuid,
+  setAsideId: optionalUuid,
 });
 export type CashFlowQuery = z.infer<typeof cashFlowQuery>;
 
@@ -200,8 +223,8 @@ export type CategoryTagQuery = z.infer<typeof categoryTagQuery>;
 
 /**
  * Cumulative balance across all active accounts, split into Assets
- * (checking/savings) and Liabilities (credit_card + loan, signed
- * negative). One value per period at the period's right edge —
+ * (checking/savings + set_aside) and Liabilities (credit_card + loan,
+ * signed negative). One value per period at the period's right edge —
  * `SUM(legs.amount)` for that bucket up to and including that period,
  * excluding pending transactions (refunds included) and counting a
  * refund on its original's date. Adjustments are *included* (they

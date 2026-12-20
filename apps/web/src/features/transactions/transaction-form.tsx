@@ -48,7 +48,8 @@ const TYPE_OPTIONS: { value: TxType; label: string }[] = [
 //   - Bill charge → expense with billId. The bill picker groups all
 //     three bill types (utility / subscription / other); the user
 //     doesn't think about the type at charge time.
-type PaymentKind = "creditCard" | "loan" | "bill";
+//   - Set-aside deposit → transfer (checking → set-aside)
+type PaymentKind = "creditCard" | "loan" | "bill" | "setAside";
 
 const PAYMENT_KIND_OPTIONS: {
   value: PaymentKind;
@@ -58,12 +59,14 @@ const PAYMENT_KIND_OPTIONS: {
   { value: "creditCard", label: "Credit card" },
   { value: "loan", label: "Loan" },
   { value: "bill", label: "Bill" },
+  { value: "setAside", label: "Set-aside" },
 ];
 
 export type InitialTxValues = {
   type: TxType;
   // Only consulted when type === "payment". Edit pre-fills it so the
-  // Payment tab opens on the right kind (creditCard / loan / bill).
+  // Payment tab opens on the right kind (creditCard / loan / bill /
+  // setAside).
   paymentKind?: PaymentKind | undefined;
   date: string;
   pending: boolean;
@@ -189,6 +192,28 @@ export function TransactionForm({
     }
   }
 
+  function applySetAside(setAsideId: string) {
+    setDestinationAccountId(setAsideId);
+    if (!setAsideId) {
+      setAccountId("");
+      setTransferAmount("");
+      return;
+    }
+    const setAside = accounts.find((a) => a.id === setAsideId);
+    if (setAside?.defaultPayFromAccountId) {
+      setAccountId(setAside.defaultPayFromAccountId);
+    }
+    if (setAside) {
+      // The plan's amount per period, if it has one; else blank for
+      // manual entry, so one set-aside's amount doesn't carry over to
+      // the next.
+      const perPeriod = setAside.setAside?.amountPerPeriod;
+      setTransferAmount(
+        perPeriod ? formatMoneyPlain(BigInt(perPeriod), setAside.currency) : "",
+      );
+    }
+  }
+
   function applyBill(billId: string) {
     setBillId(billId);
     if (!billId) {
@@ -231,8 +256,8 @@ export function TransactionForm({
 
   // Source and transfer-to pickers offer every account; which ones they
   // list before "Show all accounts" is up to Settings › Account pickers.
-  // Card, loan and bill payments share the Payment from list. Only the
-  // card and loan being paid are picked by type.
+  // Card, loan, set-aside and bill payments share the Payment from list.
+  // Only the card, loan or set-aside being paid is picked by type.
   const sourcePicker: AccountPicker =
     type === "expense"
       ? "expense"
@@ -247,6 +272,7 @@ export function TransactionForm({
   const destinationAccounts = selectable.filter((a) => a.id !== accountId);
   const ccAccounts = selectable.filter((a) => a.type === "credit_card");
   const loanAccounts = selectable.filter((a) => a.type === "loan");
+  const setAsideAccounts = selectable.filter((a) => a.type === "set_aside");
   const allTagNames = tags.map((t) => t.name);
 
   function handleTypeChange(newType: TxType) {
@@ -315,7 +341,7 @@ export function TransactionForm({
     }
 
     if (type === "payment") {
-      if (paymentKind === "creditCard") {
+      if (paymentKind === "creditCard" || paymentKind === "setAside") {
         onSubmit({
           type: "transfer",
           ...commonBase,
@@ -354,11 +380,10 @@ export function TransactionForm({
     });
   };
 
+  // A bill payment is to a bill; the others are to an account.
   const paymentEntityMissing =
     type === "payment" &&
-    ((paymentKind === "creditCard" && !destinationAccountId) ||
-      (paymentKind === "loan" && !destinationAccountId) ||
-      (paymentKind === "bill" && !billId));
+    (paymentKind === "bill" ? !billId : !destinationAccountId);
 
   if (accounts.length === 0) {
     return (
@@ -390,17 +415,30 @@ export function TransactionForm({
               onChange={(v) => handlePaymentKindChange(v as PaymentKind)}
             />
             {paymentKind === "creditCard" && (
-              <PaymentCreditCardPicker
-                ccAccounts={ccAccounts}
-                destinationAccountId={destinationAccountId}
+              <PaymentAccountPicker
+                accounts={ccAccounts}
+                description="Source account pre-fills from the card's default pay-from."
+                label="Credit card"
+                value={destinationAccountId}
                 onChange={applyCreditCard}
               />
             )}
             {paymentKind === "loan" && (
-              <PaymentLoanPicker
-                destinationAccountId={destinationAccountId}
-                loanAccounts={loanAccounts}
+              <PaymentAccountPicker
+                accounts={loanAccounts}
+                description="Source pre-fills from the plan's default pay-from. Add fee/interest lines to categorize the non-principal portion."
+                label="Loan"
+                value={destinationAccountId}
                 onChange={applyLoan}
+              />
+            )}
+            {paymentKind === "setAside" && (
+              <PaymentAccountPicker
+                accounts={setAsideAccounts}
+                description="Source and amount pre-fill from the set-aside's default pay-from and plan."
+                label="Set-aside"
+                value={destinationAccountId}
+                onChange={applySetAside}
               />
             )}
             {paymentKind === "bill" && (
@@ -423,8 +461,7 @@ export function TransactionForm({
               accounts={sourceAccounts}
               label={
                 type === "transfer" ||
-                (type === "payment" &&
-                  (paymentKind === "creditCard" || paymentKind === "loan"))
+                (type === "payment" && paymentKind !== "bill")
                   ? "From account"
                   : "Account"
               }
@@ -480,7 +517,8 @@ export function TransactionForm({
               />
             </>
           ) : type === "transfer" ||
-            (type === "payment" && paymentKind === "creditCard") ? (
+            (type === "payment" &&
+              (paymentKind === "creditCard" || paymentKind === "setAside")) ? (
             <MoneyField
               label="Amount"
               min={0}
@@ -548,71 +586,46 @@ export function TransactionForm({
   );
 }
 
-function PaymentCreditCardPicker({
-  ccAccounts,
-  destinationAccountId,
+/**
+ * The card, loan or set-aside a payment goes to, from the accounts of
+ * that type. With none yet, a link to create one instead.
+ */
+function PaymentAccountPicker({
+  accounts,
+  label,
+  description,
+  value,
   onChange,
 }: {
-  ccAccounts: Account[];
-  destinationAccountId: string;
+  accounts: Account[];
+  /** The account type, as in "Credit card". */
+  label: string;
+  description: string;
+  value: string;
   onChange: (id: string) => void;
 }) {
-  if (ccAccounts.length === 0) {
+  const noun = label.toLowerCase();
+  if (accounts.length === 0) {
     return (
       <EmptyState
         action={
           <Button component={Link} to="/accounts/new" variant="subtle">
-            Create credit-card account
+            Create {noun} account
           </Button>
         }
       >
-        No credit-card accounts yet.
+        No {noun} accounts yet.
       </EmptyState>
     );
   }
   return (
     <AccountSelect
-      accounts={ccAccounts}
-      description="Source account pre-fills from the card's default pay-from."
-      label="Credit card"
-      placeholder="Select a credit card…"
+      accounts={accounts}
+      description={description}
+      label={label}
+      placeholder={`Select a ${noun}…`}
       required
-      value={destinationAccountId}
-      onChange={onChange}
-    />
-  );
-}
-
-function PaymentLoanPicker({
-  loanAccounts,
-  destinationAccountId,
-  onChange,
-}: {
-  loanAccounts: Account[];
-  destinationAccountId: string;
-  onChange: (id: string) => void;
-}) {
-  if (loanAccounts.length === 0) {
-    return (
-      <EmptyState
-        action={
-          <Button component={Link} to="/accounts/new" variant="subtle">
-            Create loan account
-          </Button>
-        }
-      >
-        No loan accounts yet.
-      </EmptyState>
-    );
-  }
-  return (
-    <AccountSelect
-      accounts={loanAccounts}
-      description="Source pre-fills from the plan's default pay-from. Add fee/interest lines to categorize the non-principal portion."
-      label="Loan"
-      placeholder="Select a loan…"
-      required
-      value={destinationAccountId}
+      value={value}
       onChange={onChange}
     />
   );

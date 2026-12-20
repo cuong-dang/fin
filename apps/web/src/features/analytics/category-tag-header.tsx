@@ -25,7 +25,8 @@ import { DrillRow } from "./drill-row";
  *
  * The category filter lists the chart's own items at the current
  * level: categories at the top, then a category's subcategories (and
- * "(No subcategory)") once drilled into it.
+ * "(No subcategory)") once drilled into it. Hidden ones stay listed
+ * even when the tags picked or the window have none of their lines.
  */
 export function CategoryTagHeader({
   title,

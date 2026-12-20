@@ -35,6 +35,7 @@ import {
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
   NO_SUBCATEGORY,
+  SET_ASIDES,
   UNTAGGED,
 } from "@fin/schemas";
 import {
@@ -176,10 +177,11 @@ const refundAwareLineSum = sql<string>`SUM(${refundAwareLineAmount})::text`;
 // on checking/savings or credit-card accounts count as real outflow.
 // A leg on a loan account (e.g., a BNPL purchase landing on the loan,
 // or a payment whose source happens to be another loan) is debt
-// incurred or shuffled, not cash leaving the user's pocket. Every
-// cash flow entry starts from such a leg (`cashFlowEntries`), so the
-// chart can't double-count financed purchases as both expense and
-// loan payment.
+// incurred or shuffled, not cash leaving the user's pocket. A leg on
+// a set-aside moves money that counted as it went in. Every cash flow
+// entry starts from an everyday leg (`cashFlowEntries`), so the chart
+// can't double-count financed purchases as both expense and loan
+// payment, or escrow's tax as both a deposit and an expense.
 const everydayAccountFilter = sql`${schema.accounts.type} IN ('checking_savings', 'credit_card')`;
 
 // Optional multi-select on account groups (the chart's group picker).
@@ -206,15 +208,23 @@ type EntryDirection = "out" | "in";
  *     (negative, on their original's date), income, and a transfer's
  *     lines, such as a loan payment's interest and fees. Carries the
  *     line's category, subcategory and bill.
- *   - The loan's side of a transfer between an everyday account and a
- *     loan: out, the principal of a payment (its leg less its lines);
- *     in, a disbursement. Carries the loan account.
+ *   - The other side of a transfer between an everyday account and an
+ *     account outside them, a loan or a set-aside. Carries that
+ *     outside account and its type.
+ *       - Into a loan: out, the principal (the leg less its lines).
+ *       - From a loan: in, a disbursement.
+ *       - Into a set-aside: out, what arrived.
+ *       - From a set-aside: out as well, negative. Money moved back
+ *         undoes setting it aside; it isn't new money coming in.
  *
  * So in less out is what the everyday accounts gained, but for
  * adjustments, which have no lines. A transfer between everyday
- * accounts, such as a card payment, has no loan side: only its lines
- * count, the part of it that didn't arrive. Scoped to the query's
- * workspace, currency, window and account groups.
+ * accounts, such as a card payment, has no other side to count: only
+ * its lines count, the part of it that didn't arrive. A loan payment
+ * from a set-aside touches no everyday account, so none of it counts,
+ * its lines included: that money counted as out when it went into the
+ * set-aside. Scoped to the query's workspace, currency, window and
+ * account groups.
  */
 function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
   const { currency, start, end, accountGroupIds } = params;
@@ -243,7 +253,10 @@ function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
         string | null
       >`${schema.transactionLines.subcategoryId}`.as("subcategory_id"),
       billId: sql<string | null>`${effectiveBillIdExpr}`.as("bill_id"),
-      loanAccountId: sql<string | null>`NULL::uuid`.as("loan_account_id"),
+      outsideAccountId: sql<string | null>`NULL::uuid`.as("outside_account_id"),
+      outsideAccountType: sql<string | null>`NULL::text`.as(
+        "outside_account_type",
+      ),
       amount: sql<string>`${refundAwareLineAmount}`.as("amount"),
     })
     .from(schema.transactionLines)
@@ -270,33 +283,42 @@ function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
     )
     .where(scope);
 
-  const loanLeg = aliasedTable(schema.transactionLegs, "loan_leg");
-  const loanAccount = aliasedTable(schema.accounts, "loan_account");
-  const paysLoan = sql`${schema.transactionLegs.amount} < 0`;
-  // The payment's lines, counted above as lines. A correlated subquery
+  const outsideLeg = aliasedTable(schema.transactionLegs, "outside_leg");
+  const outsideAccount = aliasedTable(schema.accounts, "outside_account");
+  // The everyday leg sent the money, into the outside account.
+  const goesOut = sql`${schema.transactionLegs.amount} < 0`;
+  const fromLoan = sql`NOT ${goesOut} AND ${outsideAccount.type} = 'loan'`;
+  // The transfer's lines, counted above as lines. A correlated subquery
   // rather than a join, which would repeat the leg once per line.
   const linesTotal = sql`COALESCE((
     SELECT SUM(${schema.transactionLines.amount})
     FROM ${schema.transactionLines}
     WHERE ${schema.transactionLines.transactionId} = ${schema.transactions.id}
   ), 0)::bigint`;
-  const loanSides = db
+  const outsideSides = db
     .select({
       date: sql<string>`${effectiveDateExpr}`.as("date"),
       direction: sql<EntryDirection>`CASE
-        WHEN ${paysLoan} THEN 'out'
-        ELSE 'in'
+        WHEN ${fromLoan} THEN 'in'
+        ELSE 'out'
       END`.as("direction"),
       categoryId: sql<string | null>`NULL::uuid`.as("category_id"),
       subcategoryId: sql<string | null>`NULL::uuid`.as("subcategory_id"),
       billId: sql<string | null>`NULL::uuid`.as("bill_id"),
-      loanAccountId: sql<string | null>`${loanAccount.id}`.as(
-        "loan_account_id",
+      outsideAccountId: sql<string | null>`${outsideAccount.id}`.as(
+        "outside_account_id",
       ),
+      outsideAccountType: sql<string | null>`${outsideAccount.type}::text`.as(
+        "outside_account_type",
+      ),
+      // What arrived. Into a loan or a set-aside, that's the money sent
+      // less the lines counted above; from one, it's the everyday leg.
+      // Money back from a set-aside is taken off out: negative.
       amount: sql<string>`CASE
-        WHEN ${paysLoan}
+        WHEN ${goesOut}
           THEN -${schema.transactionLegs.amount} - ${linesTotal}
-        ELSE ${schema.transactionLegs.amount}
+        WHEN ${fromLoan} THEN ${schema.transactionLegs.amount}
+        ELSE -${schema.transactionLegs.amount}
       END`.as("amount"),
     })
     .from(schema.transactionLegs)
@@ -315,22 +337,25 @@ function cashFlowEntries(params: CashFlowQuery, workspaceId: string) {
       eq(schema.accounts.id, schema.transactionLegs.accountId),
     )
     .innerJoin(
-      loanLeg,
+      outsideLeg,
       and(
-        eq(loanLeg.transactionId, schema.transactions.id),
-        ne(loanLeg.accountId, schema.transactionLegs.accountId),
+        eq(outsideLeg.transactionId, schema.transactions.id),
+        ne(outsideLeg.accountId, schema.transactionLegs.accountId),
       ),
     )
     .innerJoin(
-      loanAccount,
-      and(eq(loanAccount.id, loanLeg.accountId), eq(loanAccount.type, "loan")),
+      outsideAccount,
+      and(
+        eq(outsideAccount.id, outsideLeg.accountId),
+        inArray(outsideAccount.type, ["loan", "set_aside"]),
+      ),
     )
     .where(and(scope, eq(schema.transactions.type, "transfer")));
 
   // A UNION ALL in plain SQL: Drizzle's typed `unionAll` can't check
   // two selects this wide (their row types come out as `never`), and
   // the column references below don't need its types.
-  return sql`(${lines} UNION ALL ${loanSides}) AS ${sql.identifier(ENTRIES)}`;
+  return sql`(${lines} UNION ALL ${outsideSides}) AS ${sql.identifier(ENTRIES)}`;
 }
 
 // The entries' alias, and a reference to each of their columns.
@@ -347,7 +372,8 @@ const entry = {
   categoryId: entryColumn<string | null>("category_id"),
   subcategoryId: entryColumn<string | null>("subcategory_id"),
   billId: entryColumn<string | null>("bill_id"),
-  loanAccountId: entryColumn<string | null>("loan_account_id"),
+  outsideAccountId: entryColumn<string | null>("outside_account_id"),
+  outsideAccountType: entryColumn<string | null>("outside_account_type"),
   amount: entryColumn<string>("amount"),
 };
 
@@ -355,7 +381,7 @@ const isOut = sql`${entry.direction} = 'out'`;
 const isIn = sql`${entry.direction} = 'in'`;
 // Out's expenses: lines that aren't bill charges, a loan payment's
 // interest and fees included.
-const isExpense = sql`${isOut} AND ${entry.billId} IS NULL AND ${entry.loanAccountId} IS NULL`;
+const isExpense = sql`${isOut} AND ${entry.billId} IS NULL AND ${entry.outsideAccountId} IS NULL`;
 const entriesTotal = sql<string>`SUM(${entry.amount})::text`;
 
 type CashFlowCtx = { workspaceId: string } & CashFlowQuery & {
@@ -386,12 +412,13 @@ type Handler = (ctx: CashFlowCtx) => Promise<Row[]>;
 
 const CASH_FLOW_HANDLERS: Record<CashFlowDimension, Handler> = {
   outTop: handleOutTop,
-  outCategories: (ctx) => entriesByCategory(ctx, isOut, LOAN_PRINCIPAL),
-  outExpenses: (ctx) => entriesByCategory(ctx, isExpense, LOAN_PRINCIPAL),
+  outCategories: (ctx) => entriesByCategory(ctx, isOut),
+  outExpenses: (ctx) => entriesByCategory(ctx, isExpense),
   outExpensesByCategory: (ctx) => entriesBySubcategory(ctx, isExpense),
-  inTop: (ctx) => entriesByCategory(ctx, isIn, LOAN_DISBURSEMENTS),
+  inTop: (ctx) => entriesByCategory(ctx, isIn),
   inByCategory: (ctx) => entriesBySubcategory(ctx, isIn),
   outLoans: handleOutLoans,
+  outSetAsides: handleOutSetAsides,
   outBills: handleOutBills,
   outBillsByType: handleOutBillsByType,
   net: handleNet,
@@ -404,6 +431,7 @@ const OUT_TOP_ORDER: ChartItem[] = [
   { id: "expense", name: "Expenses" },
   { id: "loan", name: "Loans" },
   { id: "bill", name: "Bills" },
+  { id: "setAside", name: "Set-asides" },
 ];
 const NET_ORDER: ChartItem[] = [
   { id: "in", name: "Cash in" },
@@ -436,14 +464,16 @@ export async function runCashFlow(
 }
 
 /**
- * Out in three stacks: `loan`, the principal of loan payments; `bill`,
- * bill charges less their refunds; and `expense`, the rest, a loan
- * payment's interest and fees included.
+ * Out in four stacks: `loan`, the principal of loan payments;
+ * `setAside`, money moved into set-asides less money moved back;
+ * `bill`, bill charges less their refunds; and `expense`, the rest, a
+ * loan payment's interest and fees included.
  */
 async function handleOutTop(ctx: CashFlowCtx): Promise<Row[]> {
   const { entries, periodExpr, truncExpr } = ctx;
   const bucket = sql<string>`CASE
-    WHEN ${entry.loanAccountId} IS NOT NULL THEN 'loan'
+    WHEN ${entry.outsideAccountType} = 'loan' THEN 'loan'
+    WHEN ${entry.outsideAccountType} = 'set_aside' THEN 'setAside'
     WHEN ${entry.billId} IS NOT NULL THEN 'bill'
     ELSE 'expense'
   END`;
@@ -461,27 +491,34 @@ async function handleOutTop(ctx: CashFlowCtx): Promise<Row[]> {
 }
 
 /**
- * The entries `where` picks, by category. A loan's side of a transfer
- * has none; if `where` lets one in, it goes under `loanSide`, the
- * direction's loan item.
+ * The entries `where` picks, by category. A transfer's other side has
+ * none; if `where` lets one in, it goes under the made-up item for its
+ * account type and direction.
  */
-async function entriesByCategory(
-  ctx: CashFlowCtx,
-  where: SQL,
-  loanSide: ChartItem,
-): Promise<Row[]> {
+async function entriesByCategory(ctx: CashFlowCtx, where: SQL): Promise<Row[]> {
   const { entries, periodExpr, truncExpr } = ctx;
+  const outsideItem = (key: keyof ChartItem) => sql`CASE
+    WHEN ${entry.outsideAccountType} = 'set_aside' THEN ${SET_ASIDES[key]}
+    WHEN ${isOut} THEN ${LOAN_PRINCIPAL[key]}
+    ELSE ${LOAN_DISBURSEMENTS[key]}
+  END`;
   return db
     .select({
       period: periodExpr,
-      itemId: sql<string>`COALESCE(${entry.categoryId}::text, ${loanSide.id})`,
-      itemName: sql<string>`COALESCE(${schema.categories.name}, ${loanSide.name})`,
+      itemId: sql<string>`COALESCE(${entry.categoryId}::text, ${outsideItem("id")})`,
+      itemName: sql<string>`COALESCE(${schema.categories.name}, ${outsideItem("name")})`,
       amountMinor: entriesTotal,
     })
     .from(entries)
     .leftJoin(schema.categories, eq(schema.categories.id, entry.categoryId))
     .where(where)
-    .groupBy(truncExpr, entry.categoryId, schema.categories.name)
+    .groupBy(
+      truncExpr,
+      entry.categoryId,
+      schema.categories.name,
+      entry.outsideAccountType,
+      entry.direction,
+    )
     .orderBy(truncExpr);
 }
 
@@ -527,7 +564,27 @@ async function entriesBySubcategory(
  * are lines, so they count as expenses instead.
  */
 async function handleOutLoans(ctx: CashFlowCtx): Promise<Row[]> {
-  const { entries, loanId, periodExpr, truncExpr } = ctx;
+  return outByOutsideAccount(ctx, "loan", ctx.loanId);
+}
+
+/**
+ * Money moved into set-asides less money moved back, per set-aside.
+ * With `setAsideId` set, that one set-aside alone: a single series.
+ */
+async function handleOutSetAsides(ctx: CashFlowCtx): Promise<Row[]> {
+  return outByOutsideAccount(ctx, "set_aside", ctx.setAsideId);
+}
+
+/**
+ * Out's transfers to and from one type of outside account, per account
+ * (or `id` alone).
+ */
+async function outByOutsideAccount(
+  ctx: CashFlowCtx,
+  type: "loan" | "set_aside",
+  id: string | undefined,
+): Promise<Row[]> {
+  const { entries, periodExpr, truncExpr } = ctx;
   return db
     .select({
       period: periodExpr,
@@ -536,8 +593,14 @@ async function handleOutLoans(ctx: CashFlowCtx): Promise<Row[]> {
       amountMinor: entriesTotal,
     })
     .from(entries)
-    .innerJoin(schema.accounts, eq(schema.accounts.id, entry.loanAccountId))
-    .where(and(isOut, loanId ? eq(entry.loanAccountId, loanId) : undefined))
+    .innerJoin(schema.accounts, eq(schema.accounts.id, entry.outsideAccountId))
+    .where(
+      and(
+        isOut,
+        eq(entry.outsideAccountType, type),
+        id ? eq(entry.outsideAccountId, id) : undefined,
+      ),
+    )
     .groupBy(truncExpr, schema.accounts.id, schema.accounts.name)
     .orderBy(truncExpr);
 }
@@ -896,7 +959,7 @@ async function fetchNetWorthRows(ctx: NetWorthCtx): Promise<NetWorthRow[]> {
     WITH bucket_legs AS (
       SELECT
         CASE
-          WHEN a.type = 'checking_savings' THEN 'assets'
+          WHEN a.type IN ('checking_savings', 'set_aside') THEN 'assets'
           ELSE 'liabilities'
         END AS bucket,
         legs.amount,

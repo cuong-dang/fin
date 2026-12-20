@@ -17,6 +17,7 @@ function account(id: string, pickers: AccountPicker[]): Account {
     creditLimit: null,
     defaultPayFromAccountId: null,
     loan: null,
+    setAside: null,
     archivedAt: null,
     excludeFromNetWorth: false,
     pickers,

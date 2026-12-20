@@ -3,26 +3,29 @@ import { PickOrCreate } from "@/components/pick-or-create";
 import {
   CcFields,
   LoanPlanFields,
+  SetAsidePlanFields,
 } from "@/features/accounts/account-form-fields";
 import { COMMON_CURRENCIES } from "@/lib/currencies";
 import { localDateKey } from "@/lib/dates";
 
-import type {
-  Account,
-  AccountGroup,
-  AccountType,
-  CategoryWithSubs,
-  CreateAccountBody,
-  RecurringFrequency,
-  Tag,
-  TransactionLineBody,
-  UpdateAccountBody,
+import {
+  type Account,
+  type AccountGroup,
+  type AccountType,
+  accountType,
+  type CategoryWithSubs,
+  type CreateAccountBody,
+  type RecurringFrequency,
+  type Tag,
+  type TransactionLineBody,
+  type UpdateAccountBody,
 } from "@fin/schemas";
 import {
   Alert,
   Button,
   Checkbox,
   Group,
+  Input,
   SegmentedControl,
   Select,
   Stack,
@@ -39,9 +42,11 @@ export type InitialAccountValues = {
   balance: string;
   creditLimit: string;
   defaultPayFromAccountId: string;
+  /** A loan's or a set-aside's. */
   amountPerPeriod: string;
   frequency: RecurringFrequency;
   loanLines: TransactionLineBody[];
+  goal: string;
   excludeFromNetWorth: boolean;
 };
 
@@ -68,6 +73,7 @@ const EMPTY_VALUES: InitialAccountValues = {
   amountPerPeriod: "",
   frequency: "monthly",
   loanLines: [],
+  goal: "",
   excludeFromNetWorth: false,
 };
 
@@ -123,6 +129,7 @@ export function AccountForm({
   const [loanLines, setLoanLines] = useState<TransactionLineBody[]>(
     defaults.loanLines,
   );
+  const [goal, setGoal] = useState(defaults.goal);
   const [excludeFromNetWorth, setExcludeFromNetWorth] = useState(
     defaults.excludeFromNetWorth,
   );
@@ -144,15 +151,23 @@ export function AccountForm({
     setNewGroupName(name);
   };
 
-  // A card's or loan's default pay-from pre-fills its payment's source,
-  // so it comes from the Payment from list. Archived accounts are left
-  // out unless already picked, and an account can't pay itself.
+  // A card's, loan's or set-aside's default pay-from pre-fills its
+  // payment's source, so it comes from the Payment from list. Archived
+  // accounts are left out unless already picked, and an account can't
+  // pay itself.
   const selfId = mode.kind === "edit" ? mode.accountId : null;
   const payFromAccounts = allAccounts.filter(
     (a) =>
       a.id !== selfId &&
       (a.archivedAt === null || a.id === defaultPayFromAccountId),
   );
+
+  // Blank fields are left out; the frequency goes only with an amount.
+  const setAsidePlan = {
+    amountPerPeriod: amountPerPeriod || undefined,
+    frequency: amountPerPeriod ? frequency : undefined,
+    goal: goal || undefined,
+  };
 
   const handleSubmit: ComponentProps<"form">["onSubmit"] = (e) => {
     e.preventDefault();
@@ -181,6 +196,13 @@ export function AccountForm({
           ...common,
           defaultPayFromAccountId: defaultPayFromAccountId || undefined,
           loan: { amountPerPeriod, frequency, defaultLines: loanLines },
+        });
+      } else if (type === "set_aside") {
+        mode.onSubmit({
+          type: "set_aside",
+          ...common,
+          defaultPayFromAccountId: defaultPayFromAccountId || undefined,
+          setAside: setAsidePlan,
         });
       } else {
         mode.onSubmit({ type: "checking_savings", ...common });
@@ -212,6 +234,13 @@ export function AccountForm({
         defaultPayFromAccountId: defaultPayFromAccountId || undefined,
         loan: { amountPerPeriod, frequency, defaultLines: loanLines },
       });
+    } else if (type === "set_aside") {
+      mode.onSubmit({
+        type: "set_aside",
+        ...common,
+        defaultPayFromAccountId: defaultPayFromAccountId || undefined,
+        setAside: setAsidePlan,
+      });
     } else {
       mode.onSubmit({ type: "checking_savings", ...common });
     }
@@ -221,13 +250,21 @@ export function AccountForm({
     <form onSubmit={handleSubmit}>
       <Stack>
         {isEdit ? (
-          <TextInput disabled label="Type" value={TYPE_DISPLAY[type]} />
-        ) : (
-          <SegmentedControl
-            data={TYPE_OPTIONS}
-            value={type}
-            onChange={(v) => setType(v as AccountType)}
+          <TextInput
+            description={TYPE_HINT[type]}
+            disabled
+            label="Type"
+            value={TYPE_DISPLAY[type]}
           />
+        ) : (
+          <Input.Wrapper description={TYPE_HINT[type]}>
+            <SegmentedControl
+              data={TYPE_OPTIONS}
+              fullWidth
+              value={type}
+              onChange={(v) => setType(v as AccountType)}
+            />
+          </Input.Wrapper>
         )}
         <TextInput
           label="Name"
@@ -293,6 +330,19 @@ export function AccountForm({
             tags={tags}
           />
         )}
+        {type === "set_aside" && (
+          <SetAsidePlanFields
+            amountPerPeriod={amountPerPeriod}
+            defaultPayFromAccountId={defaultPayFromAccountId}
+            frequency={frequency}
+            goal={goal}
+            payFromAccounts={payFromAccounts}
+            setAmountPerPeriod={setAmountPerPeriod}
+            setDefaultPayFromAccountId={setDefaultPayFromAccountId}
+            setFrequency={setFrequency}
+            setGoal={setGoal}
+          />
+        )}
         <MoneyField
           description={balanceDescription(type, isEdit)}
           label={isEdit ? "Balance" : "Starting balance"}
@@ -320,22 +370,35 @@ export function AccountForm({
   );
 }
 
-const TYPE_OPTIONS: { value: AccountType; label: string }[] = [
-  { value: "checking_savings", label: "Checking / savings" },
-  { value: "credit_card", label: "Credit card" },
-  { value: "loan", label: "Loan" },
-];
-
+// CASA, for current and savings accounts, keeps the four segments
+// narrow enough for a phone; the type's hint spells it out.
 const TYPE_DISPLAY: Record<AccountType, string> = {
-  checking_savings: "Checking / savings",
+  checking_savings: "CASA",
   credit_card: "Credit card",
   loan: "Loan",
+  set_aside: "Set-aside",
+};
+
+const TYPE_OPTIONS = accountType.options.map((value) => ({
+  value,
+  label: TYPE_DISPLAY[value],
+}));
+
+const TYPE_HINT: Record<AccountType, string> = {
+  checking_savings:
+    "Current and savings accounts (checking, savings, cash). Money that's yours to spend.",
+  credit_card:
+    "Cards you charge and pay off. Purchases count as cash out when you make them, not when you pay the card.",
+  loan: "Debt you pay back over time (mortgage, car loan, buy now pay later). Payments count as cash out.",
+  set_aside:
+    "Money that's spoken for (escrow, sinking fund). Moving money in counts as cash out.",
 };
 
 const NAME_PLACEHOLDER: Record<AccountType, string> = {
   checking_savings: "Chase Checking",
   credit_card: "Chase Sapphire",
   loan: "Mortgage",
+  set_aside: "Escrow",
 };
 
 function balanceDescription(type: AccountType, isEdit: boolean): string {

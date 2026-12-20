@@ -3,7 +3,15 @@ import { describe, it } from "node:test";
 
 import { LOAN_DISBURSEMENTS, NO_SUBCATEGORY } from "@fin/schemas";
 
-import { type ChartState, interpretItem } from "./cash-flow-state";
+import {
+  type ChartState,
+  crumbLabel,
+  displayItemName,
+  type DrillSegment,
+  interpretItem,
+  isLeaf,
+  stateToQuery,
+} from "./cash-flow-state";
 
 describe("interpretItem", () => {
   it("drills into In's categories, not (Loan disbursements)", () => {
@@ -45,5 +53,48 @@ describe("interpretItem", () => {
       label: "Bonus",
     });
     assert.equal(interpretItem(inSalary, NO_SUBCATEGORY), null);
+  });
+});
+
+describe("Out's Set-asides", () => {
+  const base = {
+    granularity: "monthly",
+    start: "2026-01-01",
+    end: "2026-12-31",
+    currency: "USD",
+  } as const;
+  const top: ChartState = { direction: "out", drill: [] };
+  const bucket: DrillSegment = { kind: "bucket", id: "setAside" };
+  const inBucket: ChartState = { direction: "out", drill: [bucket] };
+  const escrow: DrillSegment = {
+    kind: "setAsideEntity",
+    id: "escrow",
+    label: "Escrow",
+  };
+
+  it("is a bucket on Out, labeled Set-asides", () => {
+    const item = { id: "setAside", name: "Set-asides" };
+    assert.equal(displayItemName(top, item), "Set-asides");
+    assert.deepEqual(interpretItem(top, item), bucket);
+    assert.equal(crumbLabel(bucket), "Set-asides");
+    assert.deepEqual(stateToQuery(inBucket, base), {
+      ...base,
+      dimension: "outSetAsides",
+    });
+  });
+
+  it("drills into one set-aside, which is a leaf", () => {
+    assert.deepEqual(
+      interpretItem(inBucket, { id: "escrow", name: "Escrow" }),
+      escrow,
+    );
+    const one: ChartState = { direction: "out", drill: [bucket, escrow] };
+    assert.equal(isLeaf(inBucket), false);
+    assert.equal(isLeaf(one), true);
+    assert.deepEqual(stateToQuery(one, base), {
+      ...base,
+      dimension: "outSetAsides",
+      setAsideId: "escrow",
+    });
   });
 });
