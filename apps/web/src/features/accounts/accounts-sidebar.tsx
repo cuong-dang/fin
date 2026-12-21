@@ -248,9 +248,7 @@ function AccountItem({
             {formatMoney(present, account.currency)}
           </Text>
           {hasPending && !isCc && !isLoan && (
-            <Text c="dimmed" ff="monospace" size="xs">
-              avail {formatMoney(available, account.currency)}
-            </Text>
+            <Hint>avail {formatMoney(available, account.currency)}</Hint>
           )}
         </Stack>
       }
@@ -259,7 +257,7 @@ function AccountItem({
   );
 }
 
-/** The dimmed line under an account's name. */
+/** The dimmed line under an account's name or balance. */
 function Hint({ children }: { children: ReactNode }) {
   return (
     <Text c="dimmed" ff="monospace" size="xs">
