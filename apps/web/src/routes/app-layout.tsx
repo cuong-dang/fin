@@ -117,7 +117,7 @@ function NewTransactionButton() {
       component={Link}
       to="/transactions/new"
     >
-      <Plus size={18} />
+      <Plus size={14} />
     </ActionIcon>
   );
 }
@@ -132,7 +132,7 @@ function SetupMenu() {
     <Menu>
       <Menu.Target>
         <ActionIcon aria-label="Set up account or bill">
-          <Landmark size={18} />
+          <Landmark size={14} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>

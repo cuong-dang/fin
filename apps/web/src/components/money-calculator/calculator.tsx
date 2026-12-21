@@ -82,7 +82,7 @@ export function MoneyCalculator({
           ±
         </KeyButton>
         <KeyButton onClick={() => safeDispatch({ kind: "backspace" })}>
-          <Delete size={16} />
+          <Delete size={14} />
         </KeyButton>
         <KeyButton
           variant="filled"
