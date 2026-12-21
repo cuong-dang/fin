@@ -1,3 +1,4 @@
+import { CHART_HEIGHT } from "@/features/analytics/chart-config";
 import { useCurrencyFormatters } from "@/features/analytics/use-currency-formatters";
 import { useTouchAwareTooltip } from "@/features/analytics/use-touch-aware-tooltip";
 import { currencyDivisor, formatMoney } from "@/lib/money";
@@ -81,7 +82,7 @@ export function BudgetHistoryChart({
           data={data}
           dataKey="period"
           getBarColor={(v) => (v >= amountMajor ? "red" : "teal")}
-          h={500}
+          h={CHART_HEIGHT}
           referenceLines={[
             {
               y: amountMajor,
@@ -92,8 +93,7 @@ export function BudgetHistoryChart({
           ]}
           series={[{ name: "actual", label: "Spent", color: "teal" }]}
           tooltipProps={touchTooltipProps}
-          withTooltip
-          {...(withPointLabels && { withBarValueLabel: true })}
+          withBarValueLabel={withPointLabels}
           yAxisProps={yAxisProps}
           {...(fmt && { valueFormatter: fmt.tooltipFormatter })}
         />

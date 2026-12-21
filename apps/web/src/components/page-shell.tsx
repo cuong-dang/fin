@@ -14,11 +14,10 @@ import { BackLink } from "./back-link.js";
  * right action) above a vertical Stack of content. Used by every
  * non-AppShell route.
  *
- * The top padding is the AppShell header's (`p="sm"` in
- * app-layout.tsx), so the first row, Back or the title, sits level
- * with the header's row on the shell's pages. Without it the first
- * row is flush with the top of the screen, where Back is hard to tap
- * on a phone.
+ * The top padding puts the first row, Back or the title, about level
+ * with the AppShell header's row on the shell's pages (app-layout.tsx).
+ * Without it the first row is flush with the top of the screen, where
+ * Back is hard to tap on a phone.
  *
  * `withBackLink` defaults to true; set it to false for pages that
  * already expose a Cancel button (the Back link would be redundant
@@ -44,15 +43,13 @@ export function PageShell({
 }) {
   return (
     <Container pt="sm" size={size}>
-      <Stack align="flex-start">
+      <Stack>
         {withBackLink && <BackLink />}
-        <Stack w="100%">
-          <Group justify="space-between">
-            <Title order={4}>{title}</Title>
-            {right}
-          </Group>
-          {children}
-        </Stack>
+        <Group justify="space-between">
+          <Title order={4}>{title}</Title>
+          {right}
+        </Group>
+        {children}
       </Stack>
     </Container>
   );

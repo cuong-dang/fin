@@ -159,7 +159,6 @@ function FullEdit(props: {
         <Button
           color="red"
           variant="light"
-          w="fit-content"
           onClick={() => {
             if (
               confirm(
@@ -205,7 +204,6 @@ function RefundView({
           <Button
             color="red"
             variant="light"
-            w="fit-content"
             onClick={() => {
               if (confirm("Delete this refund? This cannot be undone.")) {
                 del.mutate();
@@ -290,7 +288,6 @@ function AdjustmentEdit({
         <Button
           color="red"
           variant="light"
-          w="fit-content"
           onClick={() => {
             if (confirm("Delete this transaction? This cannot be undone.")) {
               del.mutate();

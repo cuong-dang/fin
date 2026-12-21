@@ -3,7 +3,10 @@ import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
 import { SectionHeader } from "@/components/section-header";
-import { primaryLabel } from "@/features/transactions/tx-display";
+import {
+  categoryLabel,
+  primaryLabel,
+} from "@/features/transactions/tx-display";
 import { isNotFound } from "@/lib/api";
 import { localDateKey } from "@/lib/dates";
 import {
@@ -15,18 +18,17 @@ import { formatMoney, formatMoneyPlain } from "@/lib/money";
 
 import type { EnrichedTransaction, TransactionBody } from "@fin/schemas";
 import {
-  ActionIcon,
   Alert,
   Button,
   Card,
   Checkbox,
+  CloseButton,
   Group,
   Stack,
   Text,
   TextInput,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -169,7 +171,7 @@ function RefundForm({
             <Stack gap={0}>
               <Text c="dimmed">Refunding</Text>
               <Text>{primaryLabel(original) || "Untitled transaction"}</Text>
-              <Text c="dimmed">
+              <Text c="dimmed" size="xs">
                 {original.date} · {originalLeg.accountName} ·{" "}
                 {formatMoney(
                   BigInt(originalLeg.amount),
@@ -218,12 +220,11 @@ function RefundForm({
           {original.lines.map((line, i) => (
             <Card key={i}>
               <Stack gap={0}>
-                <Text fw={500}>
-                  {line.categoryName}
-                  {line.subcategoryName ? ` › ${line.subcategoryName}` : ""}
-                </Text>
+                <Text fw={500}>{categoryLabel(line)}</Text>
                 {/* The X lines up with the inputs, not their labels
-                    (flex-end), and is as tall as they are (input-sm). */}
+                    (flex-end), and is as tall as they are: 36px, the
+                    inputs' default height, since CloseButton has no
+                    input sizes. */}
                 <Group align="flex-end">
                   <TextInput
                     disabled
@@ -240,18 +241,15 @@ function RefundForm({
                       )
                     }
                   />
-                  <ActionIcon
-                    aria-label={`Skip refunding ${line.categoryName}`}
-                    color="red"
-                    size="input-sm"
+                  <CloseButton
+                    aria-label={`Skip refunding ${categoryLabel(line)}`}
+                    size={36}
                     onClick={() =>
                       setRefundAmounts((prev) =>
                         prev.map((p, j) => (j === i ? "0" : p)),
                       )
                     }
-                  >
-                    <X size={14} />
-                  </ActionIcon>
+                  />
                 </Group>
               </Stack>
             </Card>

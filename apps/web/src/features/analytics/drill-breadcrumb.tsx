@@ -22,7 +22,7 @@ export function DrillBreadcrumb({
   // Crumb N is depth N: the top level, then each drilled level.
   const crumbs = [rootLabel, ...labels];
   return (
-    <Breadcrumbs separator="›" separatorMargin="xs">
+    <Breadcrumbs separator="›">
       {crumbs.map((label, depth) =>
         depth === labels.length ? (
           <Text key={depth} fw={500}>

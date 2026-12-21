@@ -5,6 +5,12 @@
  */
 
 /**
+ * The height of every chart with a time axis: a starting number that
+ * works fine, kept in one place.
+ */
+export const CHART_HEIGHT = 500;
+
+/**
  * Pixels of right-side margin to reserve when point labels are on.
  * Without it, the last period's label clips against the SVG edge —
  * negative-signed values are the worst case. Tuned for USD-style

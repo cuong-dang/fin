@@ -75,7 +75,9 @@ export function AccountsSidebar() {
     // `min-height: auto` on flex children pins the Stack to content
     // height and the ScrollArea below has no bounded height to scroll.
     <Stack gap={0} mih={0}>
-      {/* "Accounts" + net worth */}
+      {/* "Accounts" + net worth. `px="xs"`, here and on the loading
+          and error states, is the theme's NavLink padding, so they line
+          up with the account names. */}
       <Group justify="space-between" px="xs">
         <SectionHeader compact>Accounts</SectionHeader>
         <NetWorthSummary totals={netWorth} />
@@ -148,6 +150,9 @@ function GroupSection({
             <SectionHeader compact>{group.name}</SectionHeader>
           </Group>
         }
+        // No left padding: the chevron sits in the padding the account
+        // rows keep, 10px left of their names, so the group's name
+        // starts nearer to theirs.
         pl={0}
         rightSection={
           subtotal && (
@@ -248,9 +253,7 @@ function AccountItem({
             {formatMoney(present, account.currency)}
           </Text>
           {hasPending && !isCc && !isLoan && (
-            <Text c="dimmed" ff="monospace" size="xs">
-              avail {formatMoney(available, account.currency)}
-            </Text>
+            <Hint>avail {formatMoney(available, account.currency)}</Hint>
           )}
         </Stack>
       }
@@ -259,7 +262,7 @@ function AccountItem({
   );
 }
 
-/** The dimmed line under an account's name. */
+/** The dimmed line under an account's name or balance. */
 function Hint({ children }: { children: ReactNode }) {
   return (
     <Text c="dimmed" ff="monospace" size="xs">

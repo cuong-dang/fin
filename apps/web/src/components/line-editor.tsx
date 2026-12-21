@@ -9,12 +9,13 @@ import {
   Button,
   Card,
   Chip,
+  CloseButton,
   Group,
   Input,
   Stack,
   Text,
 } from "@mantine/core";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
 /**
@@ -85,8 +86,9 @@ export function SingleLineEditor({
       />
       <Button
         leftSection={<Plus size={14} />}
-        type="button"
         variant="subtle"
+        // A Stack stretches its children, which would make this a
+        // full-width button.
         w="fit-content"
         onClick={onSplit}
       >
@@ -140,16 +142,13 @@ export function MultiLineEditor({
     <Stack>
       {lines.map((line, i) => (
         <Card key={i}>
-          <Stack gap={0}>
+          <Stack>
             <Group justify="space-between">
               <SectionHeader compact>Line {i + 1}</SectionHeader>
-              <ActionIcon
+              <CloseButton
                 aria-label={`Remove line ${i + 1}`}
-                color="red"
                 onClick={() => onRemove(i)}
-              >
-                <X size={14} />
-              </ActionIcon>
+              />
             </Group>
             {/* All the following type assertions are guaranteed by
             `emptyLine`. */}
@@ -185,8 +184,9 @@ export function MultiLineEditor({
       ))}
       <Button
         leftSection={<Plus size={14} />}
-        type="button"
         variant="subtle"
+        // A Stack stretches its children, which would make this a
+        // full-width button.
         w="fit-content"
         onClick={onAdd}
       >

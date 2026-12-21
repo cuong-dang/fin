@@ -93,8 +93,6 @@ function FilterTree({
 export function ChartFilterPanel({ filters }: { filters: ChartFiltersState }) {
   return (
     <Popover
-      position="bottom-end"
-      shadow="md"
       // Room for a subcategory two levels down, as under Net's Out, on a
       // 360px phone. Left to size itself, the panel would grow with its
       // longest name.

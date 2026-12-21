@@ -82,7 +82,7 @@ export function MoneyCalculator({
           ±
         </KeyButton>
         <KeyButton onClick={() => safeDispatch({ kind: "backspace" })}>
-          <Delete size={16} />
+          <Delete size={14} />
         </KeyButton>
         <KeyButton
           variant="filled"
@@ -147,6 +147,7 @@ export function MoneyCalculator({
         </KeyButton>
         <KeyButton
           color="teal"
+          // The = key fills the last row's two remaining cells.
           style={{ gridColumn: "span 2" }}
           variant="filled"
           onClick={safeCommit}
@@ -192,18 +193,13 @@ function KeyButton({
   // can no longer trigger a second dispatch. Side effect: the button
   // is unreachable via keyboard Space/Enter — fine here because the
   // popover is touch/mouse-only (the inline engine on the money
-  // field owns the keyboard path). `touchAction: manipulation` stays
-  // for snappier visual feedback (kills iOS's 300ms zoom delay).
-  const merged: React.CSSProperties = {
-    touchAction: "manipulation",
-    ...(style ?? {}),
-  };
+  // field owns the keyboard path).
   return (
     <Button
-      style={merged}
       variant={variant}
       onPointerDown={onClick}
       {...(color !== undefined && { color })}
+      {...(style !== undefined && { style })}
     >
       {children}
     </Button>

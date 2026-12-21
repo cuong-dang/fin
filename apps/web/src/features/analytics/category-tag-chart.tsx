@@ -10,6 +10,7 @@ import { Card, Stack } from "@mantine/core";
 
 import { CategoryTagHeader } from "./category-tag-header";
 import { useCategoryTagQuery, useCategoryTagState } from "./category-tag-state";
+import { CHART_HEIGHT } from "./chart-config";
 import { ChartTitle } from "./chart-title";
 import { SortedBarChart } from "./sorted-bar-chart";
 import { useCurrencyFormatters } from "./use-currency-formatters";
@@ -77,7 +78,7 @@ export function CategoryTagChart({
           <SortedBarChart
             data={buckets}
             dataKey="period"
-            h={500}
+            h={CHART_HEIGHT}
             series={series}
             withLegend
             withPointLabels={withPointLabels}

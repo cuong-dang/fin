@@ -13,7 +13,7 @@ import { Card, Group, SegmentedControl, Stack } from "@mantine/core";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { POINT_LABEL_MARGIN_RIGHT } from "./chart-config";
+import { CHART_HEIGHT, POINT_LABEL_MARGIN_RIGHT } from "./chart-config";
 import { ChartFilterPanel } from "./chart-filter-panel";
 import { ChartTitle } from "./chart-title";
 import {
@@ -201,10 +201,9 @@ export function CashFlowComparisonChart({
           ) : (
             <LineChart
               key={resetKey}
-              curveType="monotone"
               data={data}
               dataKey="day"
-              h={500}
+              h={CHART_HEIGHT}
               // Reserve right-side margin when point labels are on so
               // the last bucket's label doesn't clip the SVG edge —
               // same convention as DivergingNetChart.

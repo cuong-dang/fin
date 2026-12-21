@@ -5,6 +5,7 @@ import {
   Loading,
 } from "@/components/load-state";
 import { ChartTitle } from "@/features/analytics/chart-title";
+import { categoryLabel } from "@/features/transactions/tx-display";
 import { localDateKey } from "@/lib/dates";
 import { getBudgetHistory, getBudgetSnapshot } from "@/lib/endpoints";
 import { formatMoney } from "@/lib/money";
@@ -234,9 +235,7 @@ function BudgetRow({
   const actual = BigInt(snapshot.actual);
   const budgeted = BigInt(snapshot.amount);
   const pct = pctConsumed(snapshot);
-  const label = snapshot.subcategoryName
-    ? `${snapshot.categoryName} › ${snapshot.subcategoryName}`
-    : snapshot.categoryName;
+  const label = categoryLabel(snapshot);
 
   // Pro-rated target: where the bar "should" be at this point in the
   // cycle if spending were perfectly even. The vertical tick on the
@@ -281,19 +280,14 @@ function BudgetRow({
       </Group>
       <Box pos="relative">
         <Progress color={color} value={Math.min(pct, 100)} />
-        {/* Today-pace tick: a 2px vertical line at pctElapsed%. */}
+        {/* The pace tick: a 2px line across the bar at pctElapsed%. */}
         <Box
-          aria-hidden
+          bg="dark.6"
+          bottom={0}
+          left={`${pctElapsed}%`}
           pos="absolute"
-          style={{
-            top: -2,
-            bottom: -2,
-            left: `${pctElapsed}%`,
-            width: 2,
-            backgroundColor: "var(--mantine-color-dark-6)",
-            transform: "translateX(-1px)",
-            pointerEvents: "none",
-          }}
+          top={0}
+          w={2}
         />
       </Box>
       <Group justify="space-between">
@@ -314,9 +308,7 @@ function BudgetRow({
 }
 
 function budgetLabel(s: BudgetSnapshot): string {
-  const base = s.subcategoryName
-    ? `${s.categoryName} › ${s.subcategoryName}`
-    : s.categoryName;
+  const base = categoryLabel(s);
   return s.parentRollup ? `${base} (rollup)` : base;
 }
 

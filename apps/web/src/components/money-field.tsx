@@ -167,14 +167,7 @@ export function MoneyField({
   const showClear = clearable && displayed !== "";
 
   return (
-    <Popover
-      opened={opened}
-      position="bottom"
-      shadow="md"
-      width="target"
-      withArrow
-      onChange={(v) => !v && close()}
-    >
+    <Popover opened={opened} width="target" onChange={(v) => !v && close()}>
       <Popover.Target>
         <TextInput
           aria-valuemin={min}
@@ -208,16 +201,16 @@ export function MoneyField({
                 size="sm"
                 onClick={toggle}
               >
-                <Calculator size={16} />
+                <Calculator size={14} />
               </ActionIcon>
             </Group>
           }
           // The section fits one button by default (34px). The ✕ adds a
           // 22px button, so the text doesn't run under them and the
-          // calculator icon stays put.
+          // calculator icon stays put. The Group above keeps the two on
+          // one row with no gap, since each button already leaves room
+          // around its icon.
           rightSectionWidth={showClear ? 56 : undefined}
-          style={isCoarsePointer ? { cursor: "pointer" } : undefined}
-          type="text"
           value={displayed}
           onBlur={() => {
             // Fold pending expressions on blur so the parent always
