@@ -147,6 +147,7 @@ export function MoneyCalculator({
         </KeyButton>
         <KeyButton
           color="teal"
+          // The = key fills the last row's two remaining cells.
           style={{ gridColumn: "span 2" }}
           variant="filled"
           onClick={safeCommit}

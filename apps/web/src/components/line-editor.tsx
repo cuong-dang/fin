@@ -87,6 +87,8 @@ export function SingleLineEditor({
       <Button
         leftSection={<Plus size={14} />}
         variant="subtle"
+        // A Stack stretches its children, which would make this a
+        // full-width button.
         w="fit-content"
         onClick={onSplit}
       >
@@ -183,6 +185,8 @@ export function MultiLineEditor({
       <Button
         leftSection={<Plus size={14} />}
         variant="subtle"
+        // A Stack stretches its children, which would make this a
+        // full-width button.
         w="fit-content"
         onClick={onAdd}
       >

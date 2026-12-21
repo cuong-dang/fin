@@ -1,7 +1,7 @@
 import { CompositeChart, type CompositeChartSeries } from "@mantine/charts";
 import type { ComponentProps } from "react";
 
-import { POINT_LABEL_MARGIN_RIGHT } from "./chart-config";
+import { CHART_HEIGHT, POINT_LABEL_MARGIN_RIGHT } from "./chart-config";
 import { useTouchAwareTooltip } from "./use-touch-aware-tooltip";
 
 type CompositeChartProps = ComponentProps<typeof CompositeChart>;
@@ -31,7 +31,6 @@ export function DivergingNetChart({
   valueFormatter,
   yAxisProps,
   withPointLabels = false,
-  h = 500,
 }: {
   data: CompositeChartProps["data"];
   /** Series whose values are ≥ 0 (e.g., assets, cash in). */
@@ -43,7 +42,6 @@ export function DivergingNetChart({
   valueFormatter?: ((v: number) => string) | undefined;
   yAxisProps?: CompositeChartProps["yAxisProps"] | undefined;
   withPointLabels?: boolean;
-  h?: number;
 }) {
   const {
     tooltipProps: touchTooltipProps,
@@ -89,7 +87,7 @@ export function DivergingNetChart({
         composedChartProps={composedChartProps}
         data={data}
         dataKey="period"
-        h={h}
+        h={CHART_HEIGHT}
         legendProps={{
           itemSorter: (item) => {
             const idx = legendOrder.indexOf(String(item.dataKey));

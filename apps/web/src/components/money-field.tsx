@@ -207,9 +207,10 @@ export function MoneyField({
           }
           // The section fits one button by default (34px). The ✕ adds a
           // 22px button, so the text doesn't run under them and the
-          // calculator icon stays put.
+          // calculator icon stays put. The Group above keeps the two on
+          // one row with no gap, since each button already leaves room
+          // around its icon.
           rightSectionWidth={showClear ? 56 : undefined}
-          style={isCoarsePointer ? { cursor: "pointer" } : undefined}
           value={displayed}
           onBlur={() => {
             // Fold pending expressions on blur so the parent always

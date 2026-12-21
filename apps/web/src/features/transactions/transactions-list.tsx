@@ -307,16 +307,20 @@ function SortableRow({
   return (
     <Box
       ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.5 : 1,
-      }}
+      // dnd-kit's sortable style moves the row while it's dragged, and
+      // the dragged row fades.
+      opacity={isDragging ? 0.5 : 1}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
     >
+      {/* Top-aligned, so the grip and the chevron stay beside the row's
+          first line when its lines are expanded below it. */}
       <Group align="flex-start">
         {/* DnD / Expand */}
         <UnstyledButton
           c="dimmed"
+          // dnd-kit's pointer sensor needs `touch-action: none` on the
+          // handle, over Mantine's `manipulation`, or dragging on a
+          // phone scrolls the page instead. `grab` shows it drags.
           style={{ cursor: "grab", touchAction: "none" }}
           {...attributes}
           {...listeners}

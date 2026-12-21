@@ -48,6 +48,13 @@ const AXIS_MARGIN_RIGHT = 40;
 // can't eat the plot area. The tooltip still shows the full name.
 const MAX_LABEL_CHARS = 24;
 
+// The category axis is as wide as its longest label (`width: "auto"`;
+// Recharts' 60px default clips real names). Mantine draws the labels
+// 10px left of where Recharts measures them, so the chart keeps that
+// much room on its left. The longest label then starts in line with
+// the card's title, rather than at the card's edge.
+const LABEL_SHIFT = 10;
+
 // The single logical series — every row reads its total from `value`.
 // Each bar's fill comes from its row's `color` (Mantine's BarChart
 // bar shape prefers the datum's `color` over the series color), so
@@ -131,16 +138,6 @@ export function CategoryTagPeriodChart({
     }));
   }, [q.data]);
 
-  // Left gutter sized to the longest (post-truncation) label —
-  // recharts' 60px default clips real category names.
-  const yAxisWidth = useMemo(() => {
-    const longest = rows.reduce(
-      (n, r) => Math.max(n, truncateLabel(r.label).length),
-      0,
-    );
-    return Math.max(70, Math.round(longest * 6.5) + 14);
-  }, [rows]);
-
   // Recharts colors tooltip entries from the series fill — one color
   // for all rows. Remap each entry to its row's color so the swatch
   // matches the hovered bar.
@@ -193,12 +190,10 @@ export function CategoryTagPeriodChart({
               key={resetKey}
               barChartProps={{
                 margin: {
-                  top: 4,
+                  left: LABEL_SHIFT,
                   right: withPointLabels
                     ? VALUE_LABEL_MARGIN_RIGHT
                     : AXIS_MARGIN_RIGHT,
-                  bottom: 4,
-                  left: 0,
                 },
               }}
               data={rows}
@@ -207,18 +202,14 @@ export function CategoryTagPeriodChart({
               // the dashed lines that mark amounts, mirroring the
               // horizontal-orientation charts' default value gridlines.
               gridAxis="y"
-              h={rows.length * ROW_HEIGHT + 8 + X_AXIS_HEIGHT}
+              h={rows.length * ROW_HEIGHT + X_AXIS_HEIGHT}
               maxBarWidth={MAX_BAR_THICKNESS}
               orientation="vertical"
               series={SERIES}
               tickLine="x"
               tooltipProps={{ content: renderTooltip, ...touchTooltipProps }}
               withBarValueLabel={withPointLabels}
-              yAxisProps={{
-                interval: 0,
-                tickFormatter: truncateLabel,
-                width: yAxisWidth,
-              }}
+              yAxisProps={{ tickFormatter: truncateLabel, width: "auto" }}
               {...(fmt && {
                 valueFormatter: fmt.tooltipFormatter,
                 xAxisProps: { tickFormatter: fmt.axisFormatter },

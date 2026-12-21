@@ -58,7 +58,7 @@ export function AppLayoutRoute() {
       padding="xs"
     >
       <AppShell.Header>
-        <Group justify="space-between" p="sm">
+        <Group h="100%" justify="space-between" px="sm">
           <Group>
             <Burger
               hiddenFrom="sm"
@@ -164,7 +164,7 @@ function UserMenu() {
   return (
     <Menu>
       <Menu.Target>
-        <ActionIcon aria-label="Account menu" radius="lg" variant="light">
+        <ActionIcon aria-label="Account menu">
           <Avatar color="initials" name={name} size="sm" />
         </ActionIcon>
       </Menu.Target>
@@ -172,9 +172,7 @@ function UserMenu() {
         <Menu.Label>
           <Stack gap={0}>
             <Text fw={500}>{name}</Text>
-            <Text c="dimmed" size="xs">
-              {email}
-            </Text>
+            <Text size="xs">{email}</Text>
           </Stack>
         </Menu.Label>
         <Menu.Divider />

@@ -18,7 +18,9 @@ export function DangerZone({
   return (
     <Box mt="md">
       <Divider />
-      <Stack>
+      {/* `flex-start`: the buttons keep their own width rather than
+          stretching across the page. */}
+      <Stack align="flex-start">
         <SectionHeader>Danger zone</SectionHeader>
         <Text c="dimmed">{description}</Text>
         {children}

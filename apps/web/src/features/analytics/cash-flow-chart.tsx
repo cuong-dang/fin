@@ -25,6 +25,7 @@ import {
   popToDepth,
   stateToQuery,
 } from "./cash-flow-state";
+import { CHART_HEIGHT } from "./chart-config";
 import { ChartFilterPanel } from "./chart-filter-panel";
 import { ChartTitle } from "./chart-title";
 import { DivergingNetChart } from "./diverging-net-chart";
@@ -205,7 +206,7 @@ Useful for: do I have enough cushion this month? Could I afford another $X recur
           <SortedBarChart
             data={buckets}
             dataKey="period"
-            h={500}
+            h={CHART_HEIGHT}
             series={series}
             withLegend
             withPointLabels={withPointLabels}
