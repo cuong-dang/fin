@@ -1,9 +1,8 @@
 import { TransactionsList } from "@/features/transactions/transactions-list";
 import { listAccounts } from "@/lib/endpoints";
 
-import { ActionIcon, Group, Text } from "@mantine/core";
+import { CloseButton, Group, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 
 export function TransactionsRoute() {
@@ -20,13 +19,11 @@ export function TransactionsRoute() {
         <Group>
           <Text c="dimmed">Filtered by:</Text>
           <Text fw={500}>{accountName}</Text>
-          <ActionIcon
+          <CloseButton
             aria-label="Clear filter"
             component={Link}
             to="/transactions"
-          >
-            <X size={14} />
-          </ActionIcon>
+          />
         </Group>
       )}
       <TransactionsList accountId={accountId} />

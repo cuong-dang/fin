@@ -9,12 +9,13 @@ import {
   Button,
   Card,
   Chip,
+  CloseButton,
   Group,
   Input,
   Stack,
   Text,
 } from "@mantine/core";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 
 /**
@@ -142,13 +143,10 @@ export function MultiLineEditor({
           <Stack gap={0}>
             <Group justify="space-between">
               <SectionHeader compact>Line {i + 1}</SectionHeader>
-              <ActionIcon
+              <CloseButton
                 aria-label={`Remove line ${i + 1}`}
-                color="red"
                 onClick={() => onRemove(i)}
-              >
-                <X size={14} />
-              </ActionIcon>
+              />
             </Group>
             {/* All the following type assertions are guaranteed by
             `emptyLine`. */}

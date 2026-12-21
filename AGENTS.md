@@ -188,7 +188,8 @@ Conventions that follow from these:
   a subcategory over its budgets, is a heading and gets weight 500.
 - A trash can deletes saved data, always behind a confirm; that's
   `DestructiveIconButton`. An X takes something out of a form that
-  isn't saved yet, such as a line, or clears a value.
+  isn't saved yet, such as a line, or clears a value; that's Mantine's
+  gray `CloseButton`, which its inputs clear with too.
 
 ## Testing
 

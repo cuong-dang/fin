@@ -15,18 +15,17 @@ import { formatMoney, formatMoneyPlain } from "@/lib/money";
 
 import type { EnrichedTransaction, TransactionBody } from "@fin/schemas";
 import {
-  ActionIcon,
   Alert,
   Button,
   Card,
   Checkbox,
+  CloseButton,
   Group,
   Stack,
   Text,
   TextInput,
 } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { X } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
@@ -223,7 +222,9 @@ function RefundForm({
                   {line.subcategoryName ? ` › ${line.subcategoryName}` : ""}
                 </Text>
                 {/* The X lines up with the inputs, not their labels
-                    (flex-end), and is as tall as they are (input-sm). */}
+                    (flex-end), and is as tall as they are: 36px, the
+                    inputs' default height, since CloseButton has no
+                    input sizes. */}
                 <Group align="flex-end">
                   <TextInput
                     disabled
@@ -240,18 +241,15 @@ function RefundForm({
                       )
                     }
                   />
-                  <ActionIcon
+                  <CloseButton
                     aria-label={`Skip refunding ${line.categoryName}`}
-                    color="red"
-                    size="input-sm"
+                    size={36}
                     onClick={() =>
                       setRefundAmounts((prev) =>
                         prev.map((p, j) => (j === i ? "0" : p)),
                       )
                     }
-                  >
-                    <X size={14} />
-                  </ActionIcon>
+                  />
                 </Group>
               </Stack>
             </Card>
