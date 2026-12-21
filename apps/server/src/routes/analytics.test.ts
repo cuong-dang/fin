@@ -13,6 +13,7 @@ import {
   seedAccountGroup,
   seedCategory,
   seedSubcategory,
+  seedTag,
   seedTransaction,
   seedWorkspaceAndUser,
   truncateAll,
@@ -225,7 +226,8 @@ describe("category & tag chart with deleted categories", () => {
   after(() => app.close());
   beforeEach(truncateAll);
 
-  // One March lunch, filed under Food › Lunch.
+  // One March lunch, filed under Food › Lunch. Food has Dinner too, so
+  // Lunch isn't its last subcategory and can be deleted.
   async function seedWorld() {
     const ids = await seedWorkspaceAndUser();
     const checking = await seedAccount({
@@ -236,6 +238,7 @@ describe("category & tag chart with deleted categories", () => {
     });
     const food = await seedCategory(ids.workspaceId, "Food", "expense");
     const lunch = await seedSubcategory(food, "Lunch");
+    await seedSubcategory(food, "Dinner");
     await seedTransaction({
       workspaceId: ids.workspaceId,
       userId: ids.userId,
@@ -313,6 +316,152 @@ describe("category & tag chart with deleted categories", () => {
       const res = await chart(w, { categoryId });
       assert.equal(res.statusCode, 400, res.body);
       assert.equal(res.json<{ error: string }>().error, error);
+    }
+  });
+
+  it("drills only into a category with subcategories, and into its own", async () => {
+    const w = await seedWorld();
+    const rent = await seedCategory(w.ids.workspaceId, "Rent", "expense");
+    const travel = await seedCategory(w.ids.workspaceId, "Travel", "expense");
+    const flights = await seedSubcategory(travel, "Flights");
+    const flat = "Category has no subcategories to drill into";
+
+    for (const [params, error] of [
+      [{ categoryId: rent }, flat],
+      [{ categoryId: w.food, subcategoryId: flights }, "Subcategory not found"],
+    ] as const) {
+      const res = await chart(w, params);
+      assert.equal(res.statusCode, 400, res.body);
+      assert.equal(res.json<{ error: string }>().error, error);
+    }
+    // Cash flow's drill too.
+    const qs = new URLSearchParams({
+      granularity: "monthly",
+      start: "2026-01-01",
+      end: "2026-05-31",
+      currency: "USD",
+      dimension: "outExpensesByCategory",
+      categoryId: rent,
+    });
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/analytics/cash-flow?${qs}`,
+      headers: w.headers,
+    });
+    assert.equal(res.statusCode, 400, res.body);
+    assert.equal(res.json<{ error: string }>().error, flat);
+  });
+});
+
+describe("chart filters in the query string", () => {
+  let app: TestApp;
+  before(async () => {
+    app = await buildTestApp();
+  });
+  after(() => app.close());
+  beforeEach(truncateAll);
+
+  // March: $12 of Food › Lunch, tagged Work, and $30 of Food › Dinner.
+  async function seedWorld() {
+    const ids = await seedWorkspaceAndUser();
+    const checking = await seedAccount({
+      workspaceId: ids.workspaceId,
+      accountGroupId: await seedAccountGroup(ids.workspaceId),
+      name: "Checking",
+      type: "checking_savings",
+    });
+    const food = await seedCategory(ids.workspaceId, "Food", "expense");
+    const lunch = await seedSubcategory(food, "Lunch");
+    const dinner = await seedSubcategory(food, "Dinner");
+    const work = await seedTag(ids.workspaceId, "Work");
+    for (const [subcategoryId, amount, tagIds] of [
+      [lunch, 12, [work]],
+      [dinner, 30, []],
+    ] as const) {
+      await seedTransaction({
+        workspaceId: ids.workspaceId,
+        userId: ids.userId,
+        date: "2026-03-10",
+        type: "expense",
+        legs: [{ accountId: checking, amount: -usd(amount) }],
+        lines: [
+          {
+            categoryId: food,
+            subcategoryId,
+            amount: usd(amount),
+            tagIds: [...tagIds],
+          },
+        ],
+      });
+    }
+    return { headers: authHeaders(app, ids), lunch, dinner, work };
+  }
+  type World = Awaited<ReturnType<typeof seedWorld>>;
+
+  // Both charts, at the top: Out's four stacks, and the expense
+  // categories.
+  const CHARTS: [string, [string, string]][] = [
+    ["cash-flow", ["dimension", "outTop"]],
+    ["category-tag", ["direction", "expense"]],
+  ];
+
+  function chart(w: World, path: string, params: [string, string][]) {
+    const qs = new URLSearchParams([
+      ["granularity", "monthly"],
+      ["start", "2026-01-01"],
+      ["end", "2026-05-31"],
+      ["currency", "USD"],
+      ...params,
+    ]);
+    return app.inject({
+      method: "GET",
+      url: `/api/analytics/${path}?${qs}`,
+      headers: w.headers,
+    });
+  }
+
+  it("reads one value or many", async () => {
+    const w = await seedWorld();
+    for (const [path, view] of CHARTS) {
+      // March's bucket added up.
+      const march = async (...params: [string, string][]) => {
+        const res = await chart(w, path, [view, ...params]);
+        assert.equal(res.statusCode, 200, res.body);
+        const bucket = res
+          .json<AnalyticsChartResponse>()
+          .buckets.find((b) => b.period === "2026-03");
+        return Object.values(bucket ?? {}).reduce<number>(
+          (sum, v) => (typeof v === "number" ? sum + v : sum),
+          0,
+        );
+      };
+      assert.equal(await march(), 42, path);
+      assert.equal(await march(["hiddenIds", w.lunch]), 30, path);
+      assert.equal(
+        await march(["hiddenIds", w.lunch], ["hiddenIds", w.dinner]),
+        0,
+        path,
+      );
+      assert.equal(await march(["hiddenIds", "loanPrincipal"]), 42, path);
+      assert.equal(await march(["tagIds", w.work]), 12, path);
+      assert.equal(
+        await march(["tagIds", w.work], ["tagIds", "__none__"]),
+        42,
+        path,
+      );
+    }
+  });
+
+  it("refuses another workspace's tag, or a hidden id that names no row", async () => {
+    const w = await seedWorld();
+    const other = await seedWorkspaceAndUser();
+    const elsewhere = await seedTag(other.workspaceId, "Work");
+    for (const [path, view] of CHARTS) {
+      const tag = await chart(w, path, [view, ["tagIds", elsewhere]]);
+      assert.equal(tag.statusCode, 400, tag.body);
+      assert.equal(tag.json<{ error: string }>().error, "Tag not found");
+      const hidden = await chart(w, path, [view, ["hiddenIds", "Food"]]);
+      assert.equal(hidden.statusCode, 400, hidden.body);
     }
   });
 });

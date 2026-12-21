@@ -1,20 +1,22 @@
 import {
   type BillType,
   type CashFlowQuery,
+  type CategoryWithSubs,
+  type ChartFilters,
   type ChartItem,
   type Granularity,
-  isMadeUpItem,
+  OUT_STACKS,
+  type OutStack,
 } from "@fin/schemas";
+
+import { canDrillInto } from "./category-tag-drill";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
 export type Direction = "out" | "in" | "net";
 
-/** Out's top-level stacks, as `outTop` ids them. */
-type Bucket = "expense" | "loan" | "setAside" | "bill";
-
 export type DrillSegment =
-  | { kind: "bucket"; id: Bucket }
+  | { kind: "bucket"; id: OutStack }
   | { kind: "category"; id: string; label: string }
   | { kind: "subcategory"; id: string; label: string }
   | { kind: "billType"; id: BillType }
@@ -35,20 +37,14 @@ export const DIRECTION_LABEL: Record<Direction, string> = {
   net: "Net",
 };
 
-// Bucket "expense" is the residual after bills and loan-principal —
-// it covers day-to-day spending, one-offs, and the interest portion
-// of loan payments. We surface it as "Other" so it doesn't read as
-// "all expenses" (the by-category chart uses "Expense" for that
-// universe). Wire id stays "expense" for back-compat.
-const BUCKET_LABEL: Record<Bucket, string> = {
-  expense: "Other",
-  loan: "Loan",
-  setAside: "Set-asides",
-  bill: "Bill",
-};
+function isBucket(id: string): id is OutStack {
+  return OUT_STACKS.some((s) => s.id === id);
+}
 
-function isBucket(id: string): id is Bucket {
-  return Object.hasOwn(BUCKET_LABEL, id);
+function stackName(id: OutStack): string {
+  const stack = OUT_STACKS.find((s) => s.id === id);
+  if (!stack) throw new Error(`Invariant: ${id} is one of OUT_STACKS`);
+  return stack.name;
 }
 
 const BILL_TYPE_LABEL: Record<BillType, string> = {
@@ -61,7 +57,7 @@ const BILL_TYPE_LABEL: Record<BillType, string> = {
 export function crumbLabel(seg: DrillSegment): string {
   switch (seg.kind) {
     case "bucket":
-      return BUCKET_LABEL[seg.id];
+      return stackName(seg.id);
     case "billType":
       return BILL_TYPE_LABEL[seg.id];
     case "category":
@@ -75,16 +71,13 @@ export function crumbLabel(seg: DrillSegment): string {
 
 /**
  * Display name for a server-returned ChartItem, given the current
- * drill state. Maps raw enum ids (e.g., "expense", "utility") to
- * human-friendly labels at the levels where the server returns the
- * enum value as both id and name. Everything else uses the server-
- * provided name verbatim.
+ * drill state. Maps the bill types' raw ids (e.g., "utility") to
+ * labels under Out › Bill, where the server returns the enum value as
+ * both id and name. Everything else uses the server-provided name
+ * verbatim.
  */
 export function displayItemName(state: ChartState, item: ChartItem): string {
   const { direction, drill } = state;
-  if (direction === "out" && drill.length === 0) {
-    return isBucket(item.id) ? BUCKET_LABEL[item.id] : item.name;
-  }
   const bucket = drill[0];
   if (
     direction === "out" &&
@@ -117,29 +110,21 @@ export function appendSegment(
 
 /**
  * Map a (direction, drill) state plus the toolbar's shared
- * granularity/range/currency into the server's `CashFlowQuery`. The
- * server's `dimension` and filter params are derived deterministically
- * from the drill path.
+ * granularity/range/currency and the chart's filters into the server's
+ * `CashFlowQuery`. The server's `dimension` and drill params are
+ * derived deterministically from the drill path; the filters apply at
+ * every dimension.
  */
 export function stateToQuery(
   state: ChartState,
-  base: {
+  common: {
     granularity: Granularity;
     start: string;
     end: string;
     currency: string;
-    /** Optional multi-select account-group filter — applied at every
-     *  dimension. Undefined = no filter; empty array = "show none". */
-    accountGroupIds?: string[] | undefined;
-  },
+  } & ChartFilters,
 ): CashFlowQuery {
   const { direction, drill } = state;
-  // The schema's `accountGroupIds` field is optional under
-  // exactOptionalPropertyTypes; build a partial-spread so we never emit
-  // an explicit `accountGroupIds: undefined`.
-  const common = base.accountGroupIds
-    ? { ...base, accountGroupIds: base.accountGroupIds }
-    : base;
 
   if (direction === "net") return { ...common, dimension: "net" };
 
@@ -215,22 +200,25 @@ export function stateToQuery(
 /**
  * Given the current state and a server-returned ChartItem, return the
  * DrillSegment that "drilling into" that item would produce, or null
- * if the item isn't drillable (a made-up row such as "(No
- * subcategory)", or already at a leaf).
+ * if the item isn't drillable: already at a leaf, or, where the drill
+ * goes by category, not one of `categories` with subcategories
+ * (`canDrillInto`), such as a made-up row.
  */
 export function interpretItem(
   state: ChartState,
   item: ChartItem,
+  categories: readonly CategoryWithSubs[],
 ): DrillSegment | null {
-  if (isMadeUpItem(item)) return null;
   if (isLeaf(state)) return null;
 
   const { direction, drill } = state;
+  const category = (): DrillSegment | null =>
+    canDrillInto(categories, item.id)
+      ? { kind: "category", id: item.id, label: item.name }
+      : null;
 
   if (direction === "in") {
-    if (drill.length === 0) {
-      return { kind: "category", id: item.id, label: item.name };
-    }
+    if (drill.length === 0) return category();
     if (drill.length === 1 && drill[0]?.kind === "category") {
       return { kind: "subcategory", id: item.id, label: item.name };
     }
@@ -245,9 +233,7 @@ export function interpretItem(
     if (bucket?.kind !== "bucket") return null;
 
     if (bucket.id === "expense") {
-      if (drill.length === 1) {
-        return { kind: "category", id: item.id, label: item.name };
-      }
+      if (drill.length === 1) return category();
       if (drill.length === 2 && drill[1]?.kind === "category") {
         return { kind: "subcategory", id: item.id, label: item.name };
       }

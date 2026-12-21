@@ -71,7 +71,7 @@ Friction points other personal-finance apps make you live with —
 
   - **By category & tag (trend)** — where money goes, _including_
     big-ticket items financed by loans on the day you bought them.
-    Filter by tag, drill into subcategories.
+    Drill into subcategories.
 
     <img alt="By-category-and-tag chart" src="docs/screenshots/category-tag-chart.png" width="600">
 
@@ -81,6 +81,8 @@ Friction points other personal-finance apps make you live with —
     top.
 
     <img alt="Net worth chart — diverging assets/liabilities with net line" src="docs/screenshots/net-worth-chart.png" width="600">
+
+  All but Net worth filter by category and tag, at every drill level.
 
 ## What's distinctive about the data model
 

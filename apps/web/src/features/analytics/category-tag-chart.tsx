@@ -46,11 +46,9 @@ export function CategoryTagChart({
   const items = q.data?.items ?? [];
   const buckets = q.data?.buckets ?? [];
 
-  // The items the category filter leaves shown. SortedBarChart
-  // re-orders them for stacking and assigns palette colors by rank.
-  const series = items
-    .filter((item) => !state.hiddenItemIds.includes(item.id))
-    .map((item) => ({ name: item.id, label: item.name }));
+  // SortedBarChart re-orders the items for stacking and assigns
+  // palette colors by rank.
+  const series = items.map((item) => ({ name: item.id, label: item.name }));
 
   const fmt = useCurrencyFormatters(currency);
 

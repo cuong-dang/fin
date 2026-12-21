@@ -53,17 +53,7 @@ export function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
 
-/** Guard matching the multi-select filter contract: `null` = "all". */
+/** Guard matching the list filter contract: `null` = "all". */
 export function isStringArrayOrNull(v: unknown): v is string[] | null {
   return v === null || isStringArray(v);
-}
-
-/** Guard for string lists by key, such as a filter per drill level. */
-export function isStringArrayRecord(v: unknown): v is Record<string, string[]> {
-  return (
-    typeof v === "object" &&
-    v !== null &&
-    !Array.isArray(v) &&
-    Object.values(v).every(isStringArray)
-  );
 }

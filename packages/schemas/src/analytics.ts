@@ -32,16 +32,9 @@ const queryArray = <T extends z.ZodTypeAny>(item: T) =>
 
 // ─── Made-up rows ─────────────────────────────────────────────────────────
 
-// The rows the charts make up for money with no real category,
-// subcategory or tag to go under. Their names are in parentheses, so
-// none reads as a real one of the same name, such as a subcategory
-// called "Other".
-
-/** A category's lines with no subcategory, when drilled into it. */
-export const NO_SUBCATEGORY = {
-  id: "__none__",
-  name: "(No subcategory)",
-} as const satisfies ChartItem;
+// The rows the charts make up for money with no real category or tag
+// to go under. Their names are in parentheses, so none reads as a real
+// one of the same name, such as a category called "Loan principal".
 
 /** The tag filter's value for lines with no tags. Not a chart item. */
 export const UNTAGGED = { id: "__none__", name: "(Untagged)" } as const;
@@ -64,24 +57,35 @@ export const LOAN_DISBURSEMENTS = {
  */
 export const SET_ASIDES = {
   id: "setAsides",
-  name: "(Set-asides)",
+  name: "(Set-aside)",
 } as const satisfies ChartItem;
 
-/** Every made-up row, for naming one by its id. */
-export const MADE_UP_ITEMS: readonly ChartItem[] = [
-  NO_SUBCATEGORY,
-  LOAN_PRINCIPAL,
-  LOAN_DISBURSEMENTS,
-  SET_ASIDES,
-];
+// ─── Chart filters ────────────────────────────────────────────────────────
 
 /**
- * True for a chart's made-up row. There's nothing to drill into: its
- * id names no category, subcategory, bill or account.
+ * The filters Cash flow, Cash flow pace and By category & tag share.
+ * They apply at every drill level.
+ *
+ * - `hiddenIds`: the rows of the filter's tree left unchecked. A
+ *   category's id takes out its lines, a subcategory's its own. On cash
+ *   flow, so does a made-up row's (`LOAN_PRINCIPAL`,
+ *   `LOAN_DISBURSEMENTS`, `SET_ASIDES`), for the transfers it stands
+ *   for. An id the chart has no money under changes nothing.
+ * - `tagIds`: the lines to keep, by tag. Omitted keeps every line; a
+ *   list keeps the lines with any of its tags, and with `UNTAGGED.id`
+ *   the lines with none. An empty list keeps nothing. A transfer to or
+ *   from a loan or set-aside has no lines, and counts as untagged.
  */
-export function isMadeUpItem(item: ChartItem): boolean {
-  return MADE_UP_ITEMS.some((m) => m.id === item.id);
-}
+const chartFilters = z.object({
+  hiddenIds: queryArray(
+    z.union([
+      z.uuid(),
+      z.enum([LOAN_PRINCIPAL.id, LOAN_DISBURSEMENTS.id, SET_ASIDES.id]),
+    ]),
+  ).optional(),
+  tagIds: queryArray(z.union([z.uuid(), z.literal(UNTAGGED.id)])).optional(),
+});
+export type ChartFilters = z.infer<typeof chartFilters>;
 
 // ─── Cash flow (out / in / net) ───────────────────────────────────────────
 
@@ -93,8 +97,7 @@ export function isMadeUpItem(item: ChartItem): boolean {
  */
 export const cashFlowDimension = z.enum([
   // direction=out
-  "outTop", // 4 stacks: expense / loan / bill / setAside
-  "outCategories", // all of out by category, plus LOAN_PRINCIPAL and SET_ASIDES
+  "outTop", // the 4 OUT_STACKS
   "outExpenses", // the expense stack, by category
   "outExpensesByCategory", // one category → subcategory stack (requires categoryId; with subcategoryId → single series)
   "outLoans", // per-loan stacks (with loanId → single series)
@@ -113,15 +116,36 @@ export const cashFlowDimension = z.enum([
 export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
 
 /**
+ * Out's four stacks at the top of Cash flow, `outTop`'s items:
+ *
+ * - Spending: out's lines that aren't bill charges, a loan payment's
+ *   interest and fees included. Not "Expense", which By category & tag
+ *   uses for every expense, bills included.
+ * - Loan: the principal of loan payments.
+ * - Bill: bill charges, less their refunds.
+ * - Set-aside: money moved into set-asides, less money moved back.
+ *
+ * No parentheses, unlike the made-up rows: these never sit among
+ * categories.
+ */
+export const OUT_STACKS = [
+  { id: "expense", name: "Spending" },
+  { id: "loan", name: "Loan" },
+  { id: "bill", name: "Bill" },
+  { id: "setAside", name: "Set-aside" },
+] as const satisfies readonly ChartItem[];
+export type OutStack = (typeof OUT_STACKS)[number]["id"];
+
+/**
  * "Cash flow" chart: money leaving and entering the user's pocket each
  * period. Only legs on checking/savings and credit-card accounts, the
  * everyday accounts, count.
  *
  * Out and in mirror each other. Each is its categories plus a made-up
- * item for each kind of money with no category, and each adds up to
+ * row for each kind of money with no category, and each adds up to
  * its bar in `net`:
  *
- *   out = expense categories + (Loan principal) + (Set-asides)
+ *   out = expense categories + (Loan principal) + (Set-aside)
  *   in  = income categories  + (Loan disbursements)
  *
  * - Expense categories: expenses and bill charges paid from an
@@ -129,7 +153,7 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  *   from one, such as a loan payment's interest and fees.
  * - (Loan principal), `LOAN_PRINCIPAL`: the rest of each payment from
  *   an everyday account to a loan.
- * - (Set-asides), `SET_ASIDES`: money moved from an everyday account
+ * - (Set-aside), `SET_ASIDES`: money moved from an everyday account
  *   into a set-aside, less money moved back. Money set aside is spoken
  *   for, so it counts as out when it goes in. Moving it back undoes
  *   that rather than counting as in, so a round trip cancels out, and
@@ -138,10 +162,10 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  * - (Loan disbursements), `LOAN_DISBURSEMENTS`: money moved from a
  *   loan into an everyday account.
  *
- * `outCategories` and `inTop` return exactly these items, so with
- * every item counted they add up to `net`'s bars; the Cash flow pace
- * chart's category filter relies on that. `outTop` splits the same out
- * into expense, loan, bill and set-aside.
+ * These are the rows of the filter's tree (`chartFilters`): every
+ * entry goes under one, so hiding a row takes exactly its money out of
+ * every view, and hiding them all leaves nothing. `inTop` returns in
+ * by these rows; `outTop` splits out into `OUT_STACKS`.
  *
  * Counted nowhere: the rest of a transfer between everyday accounts (a
  * card payment has no lines: card purchases count when they're made),
@@ -154,16 +178,11 @@ export type CashFlowDimension = z.infer<typeof cashFlowDimension>;
  * `net` returns `in`, `out` (signed negative) and their sum, `net`.
  */
 export const cashFlowQuery = baseChartQuery.extend({
+  ...chartFilters.shape,
   dimension: cashFlowDimension,
-  // Optional filter — restrict to legs whose account belongs to one of
-  // the given account groups. Independent of the drill axis. Omitted
-  // (or undefined) = no filter; an empty array intentionally matches
-  // nothing, mirroring the multi-select picker's "empty = show none"
-  // semantic.
-  accountGroupIds: queryArray(z.uuid()).optional(),
   // Drill filters. The client only sends each one with its compatible
   // dimension; the server treats illegal combos as a no-op.
-  // - categoryId     : required for `outExpensesByCategory` and `inByCategory`.
+  // - categoryId     : required for `outExpensesByCategory` and `inByCategory`; a category with subcategories.
   // - subcategoryId  : restricts the above to one subcategory (leaf, single series).
   // - billType       : required for `outBillsByType`.
   // - billId         : restricts `outBillsByType` to one specific bill (leaf, single series).
@@ -196,26 +215,18 @@ export type CategoryChartDirection = z.infer<typeof categoryChartDirection>;
  *
  * Drill levels mirror cash-flow's category branch:
  *   - top              → stacked by category (of the chosen kind).
- *   - `categoryId` set → drilled into one category, stacked by
- *     subcategory; lines with no subcategory roll up under
- *     `NO_SUBCATEGORY`.
+ *   - `categoryId` set → drilled into one category with
+ *     subcategories, stacked by them: each of its lines has one.
  *   - `subcategoryId` set (along with `categoryId`) → leaf: a single
  *     series for that one subcategory.
  *
- * `tagIds` filters lines by tag (the line→tag M2M is the natural
- * place — tags only land on income/expense lines, never on transfer
- * or adjustment legs):
- *   - omitted → no tag filter
- *   - any UUIDs → lines tagged with at least one (OR / union)
- *   - `UNTAGGED.id` mixed in → also include untagged lines
- *   - empty array → match nothing (matches the multi-select picker's
- *     "empty = show none" semantic)
+ * The chart filters (`chartFilters`) narrow the lines at every level.
  */
 export const categoryTagQuery = baseChartQuery.extend({
+  ...chartFilters.shape,
   direction: categoryChartDirection.default("expense"),
   categoryId: optionalUuid,
   subcategoryId: optionalUuid,
-  tagIds: queryArray(z.union([z.uuid(), z.literal(UNTAGGED.id)])).optional(),
 });
 export type CategoryTagQuery = z.infer<typeof categoryTagQuery>;
 
@@ -255,8 +266,7 @@ export type AnalyticsChartResponse = {
  * - `id`   — wire key. Doubles as the column name on each
  *   `ChartBucket`, so the client reads its values via `bucket[id]`,
  *   and as Mantine's `series.name` (its internal data-key). A made-up
- *   row, such as `NO_SUBCATEGORY`, has one too; `isMadeUpItem` tells
- *   it apart.
+ *   row, such as `LOAN_PRINCIPAL`, has one too.
  * - `name` — display label shown in the legend and tooltip. Mantine's
  *   `series.label`. May be the same string as `id` when the server's
  *   group key is already user-readable (e.g., bill type "utility");

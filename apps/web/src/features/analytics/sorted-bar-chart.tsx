@@ -47,7 +47,7 @@ const TOTAL_KEY = "__sorted_bar_total__";
  *
  *   4. Negative values stack below zero (Recharts' `stackOffset:
  *      "sign"`) instead of cutting into the positive stack: Out's
- *      Set-asides go negative in a period where more came back than
+ *      Set-aside goes negative in a period where more came back than
  *      went in.
  *
  * Total labels (`withPointLabels`) are a hack on top of Mantine's

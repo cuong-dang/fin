@@ -110,12 +110,10 @@ export function CategoryTagPeriodChart({
     resetKey,
   } = useTouchAwareTooltip();
 
-  // Sum each item the category filter leaves shown across the window's
-  // buckets, rank descending, and assign palette colors by rank.
+  // Sum each item across the window's buckets, rank descending, and
+  // assign palette colors by rank.
   const rows = useMemo<PeriodRow[]>(() => {
-    const items = (q.data?.items ?? []).filter(
-      (item) => !state.hiddenItemIds.includes(item.id),
-    );
+    const items = q.data?.items ?? [];
     const buckets = q.data?.buckets ?? [];
     const totals = items.map((item) => {
       let value = 0;
@@ -131,7 +129,7 @@ export function CategoryTagPeriodChart({
       ...t,
       color: PALETTE[i % PALETTE.length]!,
     }));
-  }, [q.data, state.hiddenItemIds]);
+  }, [q.data]);
 
   // Left gutter sized to the longest (post-truncation) label —
   // recharts' 60px default clips real category names.

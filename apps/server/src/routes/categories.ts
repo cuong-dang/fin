@@ -7,12 +7,17 @@ import {
   updateCategoryBody,
   updateSubcategoryBody,
 } from "@fin/schemas";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import type { FastifyPluginAsync } from "fastify";
 
 import { schema } from "../db/index.js";
 import { db } from "../db/index.js";
-import { findOwned, findOwnedParent, ownedActive } from "../lib/authz.js";
+import { findOwned, findOwnedParent } from "../lib/authz.js";
+import {
+  checkNewSubcategory,
+  checkSubcategoryDelete,
+} from "../lib/categories-resolve.js";
 import { groupBy } from "../lib/collections.js";
 
 export const categoryRoutes: FastifyPluginAsync = async (app) => {
@@ -20,6 +25,19 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
 
   app.get("/", async (req): Promise<CategoryWithSubs[]> => {
     const { includeDeleted } = listCategoriesQuery.parse(req.query);
+    // Live, or with `includeDeleted`, deleted with a line that uses it.
+    const listed = (deletedAt: PgColumn, lineColumn: PgColumn, id: PgColumn) =>
+      includeDeleted
+        ? or(
+            isNull(deletedAt),
+            exists(
+              db
+                .select({ id: schema.transactionLines.id })
+                .from(schema.transactionLines)
+                .where(eq(lineColumn, id)),
+            ),
+          )
+        : isNull(deletedAt);
     const catRows = await db
       .select({
         id: schema.categories.id,
@@ -28,9 +46,14 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
       })
       .from(schema.categories)
       .where(
-        includeDeleted
-          ? eq(schema.categories.workspaceId, req.auth.workspaceId)
-          : ownedActive(schema.categories, req.auth.workspaceId),
+        and(
+          eq(schema.categories.workspaceId, req.auth.workspaceId),
+          listed(
+            schema.categories.deletedAt,
+            schema.transactionLines.categoryId,
+            schema.categories.id,
+          ),
+        ),
       )
       .orderBy(schema.categories.name);
 
@@ -47,9 +70,11 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
             .where(
               and(
                 inArray(schema.subcategories.categoryId, catIds),
-                includeDeleted
-                  ? undefined
-                  : isNull(schema.subcategories.deletedAt),
+                listed(
+                  schema.subcategories.deletedAt,
+                  schema.transactionLines.subcategoryId,
+                  schema.subcategories.id,
+                ),
               ),
             )
             .orderBy(schema.subcategories.name)
@@ -129,13 +154,17 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!parent) return reply.code(404).send({ error: "Category not found" });
 
-    const [row] = await db
-      .insert(schema.subcategories)
-      .values({ categoryId, name: body.name })
-      .returning({
-        id: schema.subcategories.id,
-        name: schema.subcategories.name,
-      });
+    const row = await db.transaction(async (tx) => {
+      await checkNewSubcategory(tx, parent);
+      const [inserted] = await tx
+        .insert(schema.subcategories)
+        .values({ categoryId, name: body.name })
+        .returning({
+          id: schema.subcategories.id,
+          name: schema.subcategories.name,
+        });
+      return inserted;
+    });
     return reply.code(201).send(row);
   });
 };
@@ -179,10 +208,13 @@ export const subcategoryRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!existing) return reply.code(404).send({ error: "Not found" });
 
-    await db
-      .update(schema.subcategories)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(schema.subcategories.id, id));
+    await db.transaction(async (tx) => {
+      await checkSubcategoryDelete(tx, existing);
+      await tx
+        .update(schema.subcategories)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(eq(schema.subcategories.id, id));
+    });
     return reply.code(204).send();
   });
 };

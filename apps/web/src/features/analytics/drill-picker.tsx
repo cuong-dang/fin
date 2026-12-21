@@ -1,5 +1,3 @@
-import { CHART_SELECT_WIDTH } from "@/theme";
-
 import { Select } from "@mantine/core";
 
 export type DrillOption = { id: string; label: string };
@@ -25,7 +23,6 @@ export function DrillPicker({
       data={options.map((o) => ({ value: o.id, label: o.label }))}
       placeholder="Drill into…"
       value={null}
-      w={CHART_SELECT_WIDTH}
       onChange={(value) => {
         if (value) onPick(value);
       }}

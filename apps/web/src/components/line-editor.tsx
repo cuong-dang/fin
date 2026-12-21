@@ -270,8 +270,16 @@ function CategorySelector({
     setNewSubcategoryName("");
   }
 
+  // A line has a subcategory exactly when its category has some (the
+  // server's `resolveCategory`). So the picker is required for a
+  // category with subcategories, and optional for a new one, which may
+  // get its first. A category without any shows none, since the server
+  // refuses it a first once it has transactions. Nor does a deleted
+  // one, not in `categories`: its line keeps the subcategory it had.
   const subcategoriesForPicker =
     categories.find((c) => c.id === categoryId)?.subcategories ?? [];
+  const showSubcategory =
+    creatingNewCategory || subcategoriesForPicker.length > 0;
   const subcategoryValue = subcategoryId || (newSubcategoryName ? "" : null);
   const subcategoryOptions = [
     ...subcategoriesForPicker.map((s) => ({ value: s.id, label: s.name })),
@@ -303,7 +311,7 @@ function CategorySelector({
         onChange={pickCategory}
         onCreate={createCategory}
       />
-      {(creatingNewCategory || categoryId !== "") && (
+      {showSubcategory && (
         <PickOrCreate
           data={subcategoryOptions}
           // When the parent category is itself unsaved, there's no
@@ -317,6 +325,7 @@ function CategorySelector({
               ? "No existing subcategories — tap + to add"
               : "Pick a subcategory"
           }
+          required={!creatingNewCategory}
           value={subcategoryValue}
           onChange={pickSubcategory}
           onCreate={createSubcategory}
