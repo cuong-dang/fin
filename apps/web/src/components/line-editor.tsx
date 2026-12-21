@@ -140,7 +140,7 @@ export function MultiLineEditor({
     <Stack>
       {lines.map((line, i) => (
         <Card key={i}>
-          <Stack gap={0}>
+          <Stack>
             <Group justify="space-between">
               <SectionHeader compact>Line {i + 1}</SectionHeader>
               <CloseButton
