@@ -129,7 +129,7 @@ function NewTransactionButton() {
  */
 function SetupMenu() {
   return (
-    <Menu position="bottom-end" shadow="md">
+    <Menu>
       <Menu.Target>
         <ActionIcon aria-label="Set up account or bill">
           <Landmark size={18} />
@@ -162,7 +162,7 @@ function UserMenu() {
   const email = meQ.data?.user.email ?? "";
 
   return (
-    <Menu position="bottom-end" shadow="md">
+    <Menu>
       <Menu.Target>
         <ActionIcon aria-label="Account menu" radius="lg" variant="light">
           <Avatar color="initials" name={name} size="sm" />

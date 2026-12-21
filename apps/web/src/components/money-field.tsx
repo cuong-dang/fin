@@ -167,13 +167,7 @@ export function MoneyField({
   const showClear = clearable && displayed !== "";
 
   return (
-    <Popover
-      opened={opened}
-      shadow="md"
-      width="target"
-      withArrow
-      onChange={(v) => !v && close()}
-    >
+    <Popover opened={opened} width="target" onChange={(v) => !v && close()}>
       <Popover.Target>
         <TextInput
           aria-valuemin={min}

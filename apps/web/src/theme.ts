@@ -4,6 +4,7 @@ import {
   createTheme,
   Group,
   NavLink,
+  Popover,
   Select,
   Stack,
   Text,
@@ -38,6 +39,17 @@ export const theme = createTheme({
     NavLink: NavLink.extend({
       defaultProps: {
         px: "xs",
+      },
+    }),
+    // Menus and Select dropdowns are Popovers too. The shadow sets a
+    // floating panel off the bordered cards beneath it. Ours open from
+    // a control at the end of a row, such as the chart filters' funnel
+    // or the header's menus, so they line up with its end. A dropdown
+    // as wide as its input sits the same either way.
+    Popover: Popover.extend({
+      defaultProps: {
+        position: "bottom-end",
+        shadow: "md",
       },
     }),
     // Tapping the selected option would clear it, emptying a required
