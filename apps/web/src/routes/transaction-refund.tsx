@@ -3,7 +3,10 @@ import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
 import { SectionHeader } from "@/components/section-header";
-import { primaryLabel } from "@/features/transactions/tx-display";
+import {
+  categoryLabel,
+  primaryLabel,
+} from "@/features/transactions/tx-display";
 import { isNotFound } from "@/lib/api";
 import { localDateKey } from "@/lib/dates";
 import {
@@ -217,10 +220,7 @@ function RefundForm({
           {original.lines.map((line, i) => (
             <Card key={i}>
               <Stack gap={0}>
-                <Text fw={500}>
-                  {line.categoryName}
-                  {line.subcategoryName ? ` › ${line.subcategoryName}` : ""}
-                </Text>
+                <Text fw={500}>{categoryLabel(line)}</Text>
                 {/* The X lines up with the inputs, not their labels
                     (flex-end), and is as tall as they are: 36px, the
                     inputs' default height, since CloseButton has no
@@ -242,7 +242,7 @@ function RefundForm({
                     }
                   />
                   <CloseButton
-                    aria-label={`Skip refunding ${line.categoryName}`}
+                    aria-label={`Skip refunding ${categoryLabel(line)}`}
                     size={36}
                     onClick={() =>
                       setRefundAmounts((prev) =>

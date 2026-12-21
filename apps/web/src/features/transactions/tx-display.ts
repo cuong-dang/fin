@@ -10,7 +10,7 @@ import type { EnrichedTransaction, TxLeg, TxLine } from "@fin/schemas";
  *   2. Transfer: "{destination} payment" when paying a CC / loan /
  *      set-aside, else "Transfer".
  *   3. Multi-line expense/income: "N categories".
- *   4. Single-line: that line's "Category / Subcategory".
+ *   4. Single-line: that line's `categoryLabel`.
  *   5. Adjustment: "Balance adjustment".
  *   6. Fallback to "" — callers may substitute their own "Untitled"-
  *      style label if they need a non-empty string.
@@ -28,10 +28,15 @@ export function primaryLabel(tx: EnrichedTransaction): string {
   return "";
 }
 
-/** "Category" or "Category / Subcategory". */
-export function categoryLabel(line: TxLine): string {
+/**
+ * "Category" or "Category › Subcategory": a line's or a budget's. The
+ * drill crumbs separate levels with the same "›".
+ */
+export function categoryLabel(
+  line: Pick<TxLine, "categoryName" | "subcategoryName">,
+): string {
   return line.subcategoryName
-    ? `${line.categoryName} / ${line.subcategoryName}`
+    ? `${line.categoryName} › ${line.subcategoryName}`
     : line.categoryName;
 }
 
