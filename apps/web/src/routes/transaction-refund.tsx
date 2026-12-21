@@ -171,7 +171,7 @@ function RefundForm({
             <Stack gap={0}>
               <Text c="dimmed">Refunding</Text>
               <Text>{primaryLabel(original) || "Untitled transaction"}</Text>
-              <Text c="dimmed">
+              <Text c="dimmed" size="xs">
                 {original.date} · {originalLeg.accountName} ·{" "}
                 {formatMoney(
                   BigInt(originalLeg.amount),
