@@ -92,7 +92,6 @@ export function BudgetHistoryChart({
           ]}
           series={[{ name: "actual", label: "Spent", color: "teal" }]}
           tooltipProps={touchTooltipProps}
-          withTooltip
           {...(withPointLabels && { withBarValueLabel: true })}
           yAxisProps={yAxisProps}
           {...(fmt && { valueFormatter: fmt.tooltipFormatter })}

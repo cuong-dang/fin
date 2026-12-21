@@ -85,7 +85,6 @@ export function SingleLineEditor({
       />
       <Button
         leftSection={<Plus size={14} />}
-        type="button"
         variant="subtle"
         w="fit-content"
         onClick={onSplit}
@@ -185,7 +184,6 @@ export function MultiLineEditor({
       ))}
       <Button
         leftSection={<Plus size={14} />}
-        type="button"
         variant="subtle"
         w="fit-content"
         onClick={onAdd}

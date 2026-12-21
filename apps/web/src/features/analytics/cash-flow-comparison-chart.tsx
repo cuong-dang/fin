@@ -201,7 +201,6 @@ export function CashFlowComparisonChart({
           ) : (
             <LineChart
               key={resetKey}
-              curveType="monotone"
               data={data}
               dataKey="day"
               h={500}

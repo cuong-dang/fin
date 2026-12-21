@@ -38,10 +38,10 @@ export function CreateNameModal({
           }}
         />
         <Group justify="flex-end">
-          <Button disabled={!trimmed} type="button" onClick={submit}>
+          <Button disabled={!trimmed} onClick={submit}>
             Create
           </Button>
-          <Button type="button" variant="subtle" onClick={onCancel}>
+          <Button variant="subtle" onClick={onCancel}>
             Cancel
           </Button>
         </Group>

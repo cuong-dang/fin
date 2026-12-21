@@ -169,7 +169,6 @@ export function MoneyField({
   return (
     <Popover
       opened={opened}
-      position="bottom"
       shadow="md"
       width="target"
       withArrow
@@ -217,7 +216,6 @@ export function MoneyField({
           // calculator icon stays put.
           rightSectionWidth={showClear ? 56 : undefined}
           style={isCoarsePointer ? { cursor: "pointer" } : undefined}
-          type="text"
           value={displayed}
           onBlur={() => {
             // Fold pending expressions on blur so the parent always

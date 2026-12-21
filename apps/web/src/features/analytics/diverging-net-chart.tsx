@@ -87,7 +87,6 @@ export function DivergingNetChart({
       <CompositeChart
         key={resetKey}
         composedChartProps={composedChartProps}
-        curveType="monotone"
         data={data}
         dataKey="period"
         h={h}
