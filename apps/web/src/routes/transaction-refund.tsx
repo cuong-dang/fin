@@ -1,5 +1,6 @@
 import { AccountSelect } from "@/components/account-select";
 import { FormActions } from "@/components/form-actions";
+import { Hint } from "@/components/hint";
 import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
@@ -171,13 +172,13 @@ function RefundForm({
             <Stack gap={0}>
               <Text c="dimmed">Refunding</Text>
               <Text>{primaryLabel(original) || "Untitled transaction"}</Text>
-              <Text c="dimmed" size="xs">
+              <Hint>
                 {original.date} · {originalLeg.accountName} ·{" "}
                 {formatMoney(
                   BigInt(originalLeg.amount),
                   originalLeg.accountCurrency,
                 )}
-              </Text>
+              </Hint>
             </Stack>
           </Card>
 

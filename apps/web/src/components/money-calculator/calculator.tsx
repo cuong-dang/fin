@@ -1,3 +1,5 @@
+import { Hint } from "@/components/hint";
+
 import { Button, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { Delete } from "lucide-react";
 import { useReducer, useRef } from "react";
@@ -70,9 +72,7 @@ export function MoneyCalculator({
     <Stack>
       {/* History — the running parenthesized expression. Empty until
           the first operator is pressed. */}
-      <Text c="dimmed" size="xs" ta="right">
-        {displayExpression(state) || "0"}
-      </Text>
+      <Hint ta="right">{displayExpression(state) || "0"}</Hint>
       <Text ff="monospace" fw={500} size="xl" ta="right">
         {display}
       </Text>

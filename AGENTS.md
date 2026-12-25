@@ -176,7 +176,7 @@ Consistency and function come before looks. The web UI is Mantine 9
 - Give each idea one shared home and reuse it everywhere the idea
   applies: a theme default in [apps/web/src/theme.ts], or a shared
   component such as `SectionHeader`, `PageShell` or `MoneyField`. For
-  example, secondary information is dimmed, smaller text.
+  example, secondary information is dimmed, smaller text: `Hint`.
 - Add a customization only when it has a functional or conceptual
   reason, and make the reason visible: a comment, or a small named
   component.

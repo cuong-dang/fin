@@ -1,3 +1,4 @@
+import { Hint } from "@/components/hint";
 import {
   EmptyState,
   LoadError,
@@ -253,21 +254,14 @@ function AccountItem({
             {formatMoney(present, account.currency)}
           </Text>
           {hasPending && !isCc && !isLoan && (
-            <Hint>avail {formatMoney(available, account.currency)}</Hint>
+            <Hint ff="monospace">
+              avail {formatMoney(available, account.currency)}
+            </Hint>
           )}
         </Stack>
       }
       to={`/transactions?accountId=${account.id}`}
     />
-  );
-}
-
-/** The dimmed line under an account's name or balance. */
-function Hint({ children }: { children: ReactNode }) {
-  return (
-    <Text c="dimmed" ff="monospace" size="xs">
-      {children}
-    </Text>
   );
 }
 
@@ -287,7 +281,7 @@ function AccountBar({
   return (
     <Stack gap={0}>
       <Progress {...(color && { color })} size="sm" value={value} />
-      <Hint>{hint}</Hint>
+      <Hint ff="monospace">{hint}</Hint>
     </Stack>
   );
 }
@@ -343,7 +337,7 @@ function SetAsideHint({
   }
 
   if (plan.goal === null) {
-    return perPeriod === null ? null : <Hint>{perPeriod}</Hint>;
+    return perPeriod === null ? null : <Hint ff="monospace">{perPeriod}</Hint>;
   }
   const goal = BigInt(plan.goal);
   let hint: string;
@@ -380,7 +374,7 @@ function LoanRemainingHint({
   if (balance >= 0n) {
     return (
       <Group>
-        <Hint>Paid off</Hint>
+        <Hint ff="monospace">Paid off</Hint>
         <ArchiveLoanButton accountId={accountId} accountName={accountName} />
       </Group>
     );
@@ -388,7 +382,7 @@ function LoanRemainingHint({
 
   const remaining = periodsLeft(-balance, amountPerPeriod);
   return (
-    <Hint>
+    <Hint ff="monospace">
       ~{Number(remaining)} left · {formatMoney(amountPerPeriod, currency)}
       {FREQUENCY_SUFFIX[frequency]}
     </Hint>

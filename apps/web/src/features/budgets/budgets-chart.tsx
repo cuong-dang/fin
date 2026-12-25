@@ -1,3 +1,4 @@
+import { Hint } from "@/components/hint";
 import {
   EmptyState,
   LoadError,
@@ -271,12 +272,12 @@ function BudgetRow({
             </Tooltip>
           )}
         </Group>
-        <Text c="dimmed" ff="monospace" size="xs">
+        <Hint ff="monospace">
           <Mark color={color}>
             {formatMoney(delta > 0n ? delta : -delta, snapshot.currency)}{" "}
             {delta > 0n ? "over" : "left"}
           </Mark>
-        </Text>
+        </Hint>
       </Group>
       <Box pos="relative">
         <Progress color={color} value={Math.min(pct, 100)} />
@@ -291,17 +292,17 @@ function BudgetRow({
         />
       </Box>
       <Group justify="space-between">
-        <Text c="dimmed" ff="monospace" size="xs">
+        <Hint ff="monospace">
           {formatMoney(budgeted, snapshot.currency)}
           {BUDGET_FREQUENCY_SHORT[snapshot.frequency]}
-        </Text>
-        <Text c="dimmed" ff="monospace" size="xs">
+        </Hint>
+        <Hint ff="monospace">
           {formatMoney(
             deltaPace > 0n ? deltaPace : -deltaPace,
             snapshot.currency,
           )}{" "}
           {deltaPace > 0n ? "over" : "under"}
-        </Text>
+        </Hint>
       </Group>
     </Stack>
   );

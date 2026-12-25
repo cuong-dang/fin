@@ -1,3 +1,4 @@
+import { Hint } from "@/components/hint";
 import {
   EmptyState,
   LoadError,
@@ -359,28 +360,28 @@ function SortableRow({
                   }
                   return (
                     <Group key="principal" justify="space-between">
-                      <Text c="dimmed" size="xs">
+                      <Hint>
                         {outLeg.accountName} → {inLeg.accountName}
-                      </Text>
-                      <Text c="dimmed" ff="monospace" size="xs">
+                      </Hint>
+                      <Hint ff="monospace">
                         {formatMoney(
                           BigInt(inLeg.amount),
                           inLeg.accountCurrency,
                         )}
-                      </Text>
+                      </Hint>
                     </Group>
                   );
                 })()}
               {tx.lines.map((line, i) => (
                 <Group key={i} justify="space-between">
-                  <Text c="dimmed" size="xs">
+                  <Hint>
                     {categoryLabel(line)}
                     {line.tags.length > 0 &&
                       ` ${line.tags.map((t) => `#${t.name}`).join(" ")}`}
-                  </Text>
-                  <Text c="dimmed" ff="monospace" size="xs">
+                  </Hint>
+                  <Hint ff="monospace">
                     {formatMoney(BigInt(line.amount), line.currency)}
-                  </Text>
+                  </Hint>
                 </Group>
               ))}
             </Stack>
@@ -434,18 +435,16 @@ function RowBody({
     <Group justify="space-between">
       <Stack gap={0}>
         <Text>{primary}</Text>
-        <Text c="dimmed" size="xs">
-          {metaParts.join(" · ")}
-        </Text>
+        <Hint>{metaParts.join(" · ")}</Hint>
       </Stack>
       <Stack align="flex-end" gap={0}>
         <Text c={amountColor(tx, amount)} ff="monospace" fw={500}>
           {formatMoney(amount, currency)}
         </Text>
         {showRunningBalance && tx.balanceAfter !== undefined && (
-          <Text c="dimmed" ff="monospace" size="xs">
+          <Hint ff="monospace">
             {formatMoney(BigInt(tx.balanceAfter), currency)}
-          </Text>
+          </Hint>
         )}
       </Stack>
     </Group>

@@ -1,3 +1,4 @@
+import { Hint } from "@/components/hint";
 import { AccountsSidebar } from "@/features/accounts/accounts-sidebar";
 import { clearAuth } from "@/lib/auth.js";
 import { me } from "@/lib/endpoints.js";
@@ -172,7 +173,7 @@ function UserMenu() {
         <Menu.Label>
           <Stack gap={0}>
             <Text fw={500}>{name}</Text>
-            <Text size="xs">{email}</Text>
+            <Hint>{email}</Hint>
           </Stack>
         </Menu.Label>
         <Menu.Divider />
