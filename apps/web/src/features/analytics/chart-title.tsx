@@ -1,5 +1,6 @@
-import { Group, Stack, Text, Title, Tooltip } from "@mantine/core";
-import { Info } from "lucide-react";
+import { InfoTip } from "@/components/info-tip";
+
+import { Group, Stack, Text, Title } from "@mantine/core";
 import type { ReactNode } from "react";
 
 /**
@@ -25,9 +26,7 @@ export function ChartTitle({
       <Stack gap={0}>
         <Group>
           <Title>{title}</Title>
-          <Tooltip label={info}>
-            <Info color="var(--mantine-color-dimmed)" size={14} />
-          </Tooltip>
+          <InfoTip label={info} />
         </Group>
         {description && <Text c="dimmed">{description}</Text>}
       </Stack>

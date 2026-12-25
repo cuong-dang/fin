@@ -1,4 +1,5 @@
 import { Figure } from "@/components/figure";
+import { InfoTip } from "@/components/info-tip";
 import { CHART_HEIGHT } from "@/features/analytics/chart-config";
 import { useCurrencyFormatters } from "@/features/analytics/use-currency-formatters";
 import { useTouchAwareTooltip } from "@/features/analytics/use-touch-aware-tooltip";
@@ -6,8 +7,7 @@ import { currencyDivisor, formatMoney } from "@/lib/money";
 
 import type { BudgetHistoryResponse } from "@fin/schemas";
 import { BarChart } from "@mantine/charts";
-import { Group, Stack, Text, Tooltip } from "@mantine/core";
-import { Info } from "lucide-react";
+import { Group, Stack, Text } from "@mantine/core";
 import { useMemo } from "react";
 
 import { BUDGET_FREQUENCY_SHORT } from "./frequency-label";
@@ -64,13 +64,11 @@ export function BudgetHistoryChart({
       <Group justify="space-between">
         <Group>
           <Text fw={500}>{label}</Text>
-          <Tooltip
+          <InfoTip
             label="Comparing each cycle's spend against the budget's current amount.
             We don't track historical budget changes yet — bars prior to your most
             recent edit still compare against today's cap."
-          >
-            <Info color="var(--mantine-color-dimmed)" size={14} />
-          </Tooltip>
+          />
         </Group>
         <Figure c="dimmed">
           {formatMoney(BigInt(budget.amount), budget.currency)}

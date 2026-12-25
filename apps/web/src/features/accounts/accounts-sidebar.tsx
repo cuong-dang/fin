@@ -1,5 +1,6 @@
 import { Figure } from "@/components/figure";
 import { Hint } from "@/components/hint";
+import { InfoTip } from "@/components/info-tip";
 import {
   EmptyState,
   LoadError,
@@ -194,13 +195,11 @@ function AccountItem({
   const nameRow = (
     <Group>
       {account.excludeFromNetWorth && (
-        <Tooltip label="Excluded from net worth">
-          <CircleOff
-            aria-label="Excluded from net worth"
-            color="var(--mantine-color-dimmed)"
-            size={14}
-          />
-        </Tooltip>
+        <InfoTip
+          aria-label="Excluded from net worth"
+          icon={CircleOff}
+          label="Excluded from net worth"
+        />
       )}
       <Text>{account.name}</Text>
     </Group>

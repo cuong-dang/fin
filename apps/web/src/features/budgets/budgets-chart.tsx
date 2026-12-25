@@ -1,4 +1,5 @@
 import { Hint } from "@/components/hint";
+import { InfoTip } from "@/components/info-tip";
 import {
   EmptyState,
   LoadError,
@@ -21,7 +22,6 @@ import {
   Select,
   Stack,
   Text,
-  Tooltip,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Sigma } from "lucide-react";
@@ -260,16 +260,12 @@ function BudgetRow({
         <Group>
           <Text>{label}</Text>
           {snapshot.parentRollup && (
-            <Tooltip
+            <InfoTip
+              aria-label="Rollup of subcategory budgets"
+              icon={Sigma}
               label="Rollup — sums the per-cycle amounts of every subcategory budget
               under this category."
-            >
-              <Sigma
-                aria-label="Rollup of subcategory budgets"
-                color="var(--mantine-color-dimmed)"
-                size={14}
-              />
-            </Tooltip>
+            />
           )}
         </Group>
         <Hint figure>
