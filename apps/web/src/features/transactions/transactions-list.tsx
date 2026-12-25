@@ -15,6 +15,7 @@ import {
   reorderTransactions,
 } from "@/lib/endpoints";
 import { formatMoney } from "@/lib/money";
+import { ICON_SIZE } from "@/theme";
 
 import {
   DndContext,
@@ -265,7 +266,7 @@ function PendingRow({
         loading={mark.isPending}
         onClick={() => mark.mutate(localDateKey(new Date()))}
       >
-        <Check size={14} />
+        <Check />
       </ActionIcon>
       <UnstyledButton
         component={Link}
@@ -325,7 +326,7 @@ function SortableRow({
           {...listeners}
           aria-label="Drag to reorder"
         >
-          <GripVertical size={14} />
+          <GripVertical />
         </UnstyledButton>
         <LinesToggle
           expandable={expandable}
@@ -402,14 +403,14 @@ function LinesToggle({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  if (!expandable) return <Box w={14} />;
+  if (!expandable) return <Box w={ICON_SIZE} />;
   return (
     <UnstyledButton
       aria-label={expanded ? "Collapse lines" : "Expand lines"}
       c="dimmed"
       onClick={onToggle}
     >
-      {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      {expanded ? <ChevronDown /> : <ChevronRight />}
     </UnstyledButton>
   );
 }

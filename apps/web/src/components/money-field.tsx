@@ -201,7 +201,7 @@ export function MoneyField({
                 size="sm"
                 onClick={toggle}
               >
-                <Calculator size={14} />
+                <Calculator />
               </ActionIcon>
             </Group>
           }

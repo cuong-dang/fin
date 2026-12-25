@@ -190,7 +190,7 @@ export function MultiLineEditor({
 function AddLineButton({ onClick }: { onClick: () => void }) {
   return (
     <Button
-      leftSection={<Plus size={14} />}
+      leftSection={<Plus />}
       variant="subtle"
       // A Stack stretches its children, which would make this a
       // full-width button.
@@ -366,7 +366,7 @@ function TagsField({
           aria-label="Create new tag"
           onClick={() => setCreating(true)}
         >
-          <Plus size={14} />
+          <Plus />
         </ActionIcon>
       </Group>
       {creating && (

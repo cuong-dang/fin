@@ -18,11 +18,7 @@ export function InfoTip({
 }) {
   return (
     <Tooltip label={label}>
-      <Icon
-        aria-label={ariaLabel}
-        color="var(--mantine-color-dimmed)"
-        size={14}
-      />
+      <Icon aria-label={ariaLabel} color="var(--mantine-color-dimmed)" />
     </Tooltip>
   );
 }

@@ -12,6 +12,13 @@ import {
   Tooltip,
 } from "@mantine/core";
 
+/**
+ * Every icon's size, set for all of lucide's icons in main.tsx: the
+ * theme's text size, sm (14px), rather than lucide's 24. A spacer that
+ * stands in for an icon is as wide.
+ */
+export const ICON_SIZE = 14;
+
 export const theme = createTheme({
   components: {
     ActionIcon: ActionIcon.extend({

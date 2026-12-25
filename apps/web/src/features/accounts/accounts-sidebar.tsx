@@ -149,7 +149,7 @@ function GroupSection({
         component={UnstyledButton}
         label={
           <Group>
-            {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+            {collapsed ? <ChevronRight /> : <ChevronDown />}
             <SectionHeader compact>{group.name}</SectionHeader>
           </Group>
         }
@@ -427,7 +427,7 @@ function ArchiveLoanButton({
           }
         }}
       >
-        <Archive size={14} />
+        <Archive />
       </ActionIcon>
     </Tooltip>
   );

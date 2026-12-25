@@ -187,6 +187,8 @@ Conventions that follow from these:
   transaction's first line. A name that heads a group of rows, such as
   a subcategory over its budgets, is a `Heading`, in Mantine's medium
   weight.
+- Icons pass no `size`: `LucideProvider` in `main.tsx` makes them all
+  `ICON_SIZE` (14px, from `theme.ts`).
 - Amounts and balances are a `Figure`, in monospace so their digits
   line up; a secondary one is a `Hint` with `figure`. Words such as
   "Paid off" aren't figures, even where a figure would go.

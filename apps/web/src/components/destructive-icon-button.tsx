@@ -22,7 +22,7 @@ export function DestructiveIconButton({
         if (confirm(confirmMessage)) onConfirm();
       }}
     >
-      <Trash2 size={14} />
+      <Trash2 />
     </ActionIcon>
   );
 }
