@@ -46,7 +46,7 @@ export function PageShell({
       <Stack>
         {withBackLink && <BackLink />}
         <Group justify="space-between">
-          <Title order={4}>{title}</Title>
+          <Title>{title}</Title>
           {right}
         </Group>
         {children}

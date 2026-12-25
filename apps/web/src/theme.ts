@@ -8,6 +8,7 @@ import {
   Select,
   Stack,
   Text,
+  Title,
   Tooltip,
 } from "@mantine/core";
 
@@ -67,6 +68,11 @@ export const theme = createTheme({
     Text: Text.extend({
       defaultProps: {
         size: "sm",
+      },
+    }),
+    Title: Title.extend({
+      defaultProps: {
+        order: 4,
       },
     }),
     // By default Mantine opens tooltips on mouse hover only, not on a

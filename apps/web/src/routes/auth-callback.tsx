@@ -63,7 +63,7 @@ export function AuthCallbackRoute() {
   if (error) {
     return (
       <Stack align="center" h="100%" justify="center">
-        <Title order={4}>Sign-in failed</Title>
+        <Title>Sign-in failed</Title>
         <LoadError error={error} />
         <Button component={Link} to="/signin">
           Back to sign in

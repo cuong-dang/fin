@@ -70,7 +70,7 @@ export function AppLayoutRoute() {
             <Anchor component={Link} fw={600} to="/" underline="never">
               fin
             </Anchor>
-            <Title c="dimmed" fw={500} order={4}>
+            <Title c="dimmed" fw={500}>
               {pageLabel}
             </Title>
           </Group>

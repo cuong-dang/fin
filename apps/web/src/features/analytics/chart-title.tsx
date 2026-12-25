@@ -16,7 +16,7 @@ export function ChartTitle({
 }) {
   return (
     <Group>
-      <Title order={4}>{title}</Title>
+      <Title>{title}</Title>
       <Tooltip label={info}>
         <Info color="var(--mantine-color-dimmed)" size={14} />
       </Tooltip>
