@@ -1,3 +1,4 @@
+import { FormActions } from "@/components/form-actions";
 import { MoneyField } from "@/components/money-field";
 import { PickOrCreate } from "@/components/pick-or-create";
 import {
@@ -21,10 +22,7 @@ import {
   type UpdateAccountBody,
 } from "@fin/schemas";
 import {
-  Alert,
-  Button,
   Checkbox,
-  Group,
   Input,
   SegmentedControl,
   Select,
@@ -356,15 +354,12 @@ export function AccountForm({
           label="Exclude from net worth"
           onChange={(e) => setExcludeFromNetWorth(e.currentTarget.checked)}
         />
-        {error && <Alert color="red">{error}</Alert>}
-        <Group>
-          <Button loading={pending} type="submit">
-            {submitLabel}
-          </Button>
-          <Button variant="subtle" onClick={onCancel}>
-            Cancel
-          </Button>
-        </Group>
+        <FormActions
+          error={error}
+          pending={pending}
+          submitLabel={submitLabel}
+          onCancel={onCancel}
+        />
       </Stack>
     </form>
   );

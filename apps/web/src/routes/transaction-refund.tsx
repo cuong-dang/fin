@@ -1,4 +1,5 @@
 import { AccountSelect } from "@/components/account-select";
+import { FormActions } from "@/components/form-actions";
 import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
@@ -19,7 +20,6 @@ import { formatMoney, formatMoneyPlain } from "@/lib/money";
 import type { EnrichedTransaction, TransactionBody } from "@fin/schemas";
 import {
   Alert,
-  Button,
   Card,
   Checkbox,
   CloseButton,
@@ -255,17 +255,12 @@ function RefundForm({
             </Card>
           ))}
 
-          {create.error && (
-            <Alert color="red">{(create.error as Error).message}</Alert>
-          )}
-          <Group>
-            <Button loading={create.isPending} type="submit">
-              Create
-            </Button>
-            <Button variant="subtle" onClick={onCancel}>
-              Cancel
-            </Button>
-          </Group>
+          <FormActions
+            error={create.error ? (create.error as Error).message : null}
+            pending={create.isPending}
+            submitLabel="Create"
+            onCancel={onCancel}
+          />
         </Stack>
       </form>
     </PageShell>

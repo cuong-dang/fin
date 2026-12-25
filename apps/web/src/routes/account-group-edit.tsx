@@ -1,9 +1,10 @@
+import { FormActions } from "@/components/form-actions";
 import { loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { listAccountGroups, updateAccountGroup } from "@/lib/endpoints";
 
 import type { AccountGroup } from "@fin/schemas";
-import { Alert, Button, Group, Stack, TextInput } from "@mantine/core";
+import { Stack, TextInput } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -55,17 +56,12 @@ function Form({ group }: { group: AccountGroup }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          {mutation.error && (
-            <Alert color="red">{(mutation.error as Error).message}</Alert>
-          )}
-          <Group>
-            <Button loading={mutation.isPending} type="submit">
-              Save
-            </Button>
-            <Button variant="subtle" onClick={goBack}>
-              Cancel
-            </Button>
-          </Group>
+          <FormActions
+            error={mutation.error ? (mutation.error as Error).message : null}
+            pending={mutation.isPending}
+            submitLabel="Save"
+            onCancel={goBack}
+          />
         </Stack>
       </form>
     </PageShell>
