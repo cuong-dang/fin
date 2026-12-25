@@ -84,16 +84,7 @@ export function SingleLineEditor({
         value={line.tagNames!}
         onChange={(v) => onUpdate({ tagNames: v })}
       />
-      <Button
-        leftSection={<Plus size={14} />}
-        variant="subtle"
-        // A Stack stretches its children, which would make this a
-        // full-width button.
-        w="fit-content"
-        onClick={onSplit}
-      >
-        Add line
-      </Button>
+      <AddLineButton onClick={onSplit} />
     </Stack>
   );
 }
@@ -182,16 +173,7 @@ export function MultiLineEditor({
           </Stack>
         </Card>
       ))}
-      <Button
-        leftSection={<Plus size={14} />}
-        variant="subtle"
-        // A Stack stretches its children, which would make this a
-        // full-width button.
-        w="fit-content"
-        onClick={onAdd}
-      >
-        Add line
-      </Button>
+      <AddLineButton onClick={onAdd} />
       {!amountOptional && (
         <Card>
           <Group justify="space-between">
@@ -201,6 +183,22 @@ export function MultiLineEditor({
         </Card>
       )}
     </Stack>
+  );
+}
+
+/** Both editors' "Add line", under their last line. */
+function AddLineButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      leftSection={<Plus size={14} />}
+      variant="subtle"
+      // A Stack stretches its children, which would make this a
+      // full-width button.
+      w="fit-content"
+      onClick={onClick}
+    >
+      Add line
+    </Button>
   );
 }
 
