@@ -1,8 +1,9 @@
+import { CenteredPage } from "@/components/centered-page";
 import { LoadError } from "@/components/load-state";
 import { getToken, getWorkspaceId, setToken, setWorkspaceId } from "@/lib/auth";
 import { me } from "@/lib/endpoints";
 
-import { Button, Stack, Title } from "@mantine/core";
+import { Button } from "@mantine/core";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -58,17 +59,16 @@ export function AuthCallbackRoute() {
       .catch((e: Error) => setError(e));
   }, [navigate]);
 
-  // Laid out like Not found. A Back link would return to Google's
-  // consent page, so the way out is a fresh sign-in.
+  // A Back link would return to Google's consent page, so the way out
+  // is a fresh sign-in.
   if (error) {
     return (
-      <Stack align="center" h="100%" justify="center">
-        <Title>Sign-in failed</Title>
+      <CenteredPage title="Sign-in failed">
         <LoadError error={error} />
         <Button component={Link} to="/signin">
           Back to sign in
         </Button>
-      </Stack>
+      </CenteredPage>
     );
   }
   return null;
