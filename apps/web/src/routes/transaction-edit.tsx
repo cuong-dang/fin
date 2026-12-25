@@ -1,4 +1,5 @@
 import { DangerZone } from "@/components/danger-zone";
+import { DestructiveButton } from "@/components/destructive-button";
 import { FormActions } from "@/components/form-actions";
 import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
@@ -157,21 +158,12 @@ function FullEdit(props: {
         onSubmit={(body) => mutation.mutate(body)}
       />
       <DangerZone description="Deleting removes this transaction along with its legs and lines.">
-        <Button
-          color="red"
-          variant="light"
-          onClick={() => {
-            if (
-              confirm(
-                "Delete this transaction? Its legs and lines will be removed. This cannot be undone.",
-              )
-            ) {
-              del.mutate();
-            }
-          }}
+        <DestructiveButton
+          confirmMessage="Delete this transaction? Its legs and lines will be removed. This cannot be undone."
+          onConfirm={() => del.mutate()}
         >
           Delete transaction
-        </Button>
+        </DestructiveButton>
       </DangerZone>
     </PageShell>
   );
@@ -202,17 +194,12 @@ function RefundView({
           changes are needed.
         </Alert>
         <DangerZone description="Deleting removes this refund and its leg/lines. The original transaction is unaffected.">
-          <Button
-            color="red"
-            variant="light"
-            onClick={() => {
-              if (confirm("Delete this refund? This cannot be undone.")) {
-                del.mutate();
-              }
-            }}
+          <DestructiveButton
+            confirmMessage="Delete this refund? This cannot be undone."
+            onConfirm={() => del.mutate()}
           >
             Delete refund
-          </Button>
+          </DestructiveButton>
         </DangerZone>
       </Stack>
     </PageShell>
@@ -281,17 +268,12 @@ function AdjustmentEdit({
         </Stack>
       </form>
       <DangerZone description="Deleting removes this transaction along with its legs and lines.">
-        <Button
-          color="red"
-          variant="light"
-          onClick={() => {
-            if (confirm("Delete this transaction? This cannot be undone.")) {
-              del.mutate();
-            }
-          }}
+        <DestructiveButton
+          confirmMessage="Delete this transaction? This cannot be undone."
+          onConfirm={() => del.mutate()}
         >
           Delete transaction
-        </Button>
+        </DestructiveButton>
       </DangerZone>
     </PageShell>
   );
