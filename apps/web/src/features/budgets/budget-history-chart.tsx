@@ -1,4 +1,5 @@
 import { Figure } from "@/components/figure";
+import { Heading } from "@/components/heading";
 import { InfoTip } from "@/components/info-tip";
 import { CHART_HEIGHT } from "@/features/analytics/chart-config";
 import { useCurrencyFormatters } from "@/features/analytics/use-currency-formatters";
@@ -7,7 +8,7 @@ import { currencyDivisor, formatMoney } from "@/lib/money";
 
 import type { BudgetHistoryResponse } from "@fin/schemas";
 import { BarChart } from "@mantine/charts";
-import { Group, Stack, Text } from "@mantine/core";
+import { Group, Stack } from "@mantine/core";
 import { useMemo } from "react";
 
 import { BUDGET_FREQUENCY_SHORT } from "./frequency-label";
@@ -63,7 +64,7 @@ export function BudgetHistoryChart({
     <Stack>
       <Group justify="space-between">
         <Group>
-          <Text fw={500}>{label}</Text>
+          <Heading>{label}</Heading>
           <InfoTip
             label="Comparing each cycle's spend against the budget's current amount.
             We don't track historical budget changes yet — bars prior to your most

@@ -1,3 +1,4 @@
+import { Heading } from "@/components/heading";
 import { TransactionsList } from "@/features/transactions/transactions-list";
 import { listAccounts } from "@/lib/endpoints";
 
@@ -18,7 +19,7 @@ export function TransactionsRoute() {
       {accountName && (
         <Group>
           <Text c="dimmed">Filtered by:</Text>
-          <Text fw={500}>{accountName}</Text>
+          <Heading>{accountName}</Heading>
           <CloseButton
             aria-label="Clear filter"
             component={Link}

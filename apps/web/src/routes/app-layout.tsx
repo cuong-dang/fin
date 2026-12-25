@@ -1,3 +1,4 @@
+import { Heading } from "@/components/heading";
 import { Hint } from "@/components/hint";
 import { AccountsSidebar } from "@/features/accounts/accounts-sidebar";
 import { clearAuth } from "@/lib/auth.js";
@@ -13,7 +14,6 @@ import {
   Menu,
   NavLink,
   Stack,
-  Text,
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
@@ -172,7 +172,7 @@ function UserMenu() {
       <Menu.Dropdown>
         <Menu.Label>
           <Stack gap={0}>
-            <Text fw={500}>{name}</Text>
+            <Heading>{name}</Heading>
             <Hint>{email}</Hint>
           </Stack>
         </Menu.Label>

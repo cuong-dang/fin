@@ -185,7 +185,8 @@ Conventions that follow from these:
 
 - Names in a list are regular weight: an account, a bill, a
   transaction's first line. A name that heads a group of rows, such as
-  a subcategory over its budgets, is a heading and gets weight 500.
+  a subcategory over its budgets, is a `Heading`, in Mantine's medium
+  weight.
 - Amounts and balances are a `Figure`, in monospace so their digits
   line up; a secondary one is a `Hint` with `figure`. Words such as
   "Paid off" aren't figures, even where a figure would go.
