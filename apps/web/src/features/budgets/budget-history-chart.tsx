@@ -1,3 +1,4 @@
+import { Figure } from "@/components/figure";
 import { CHART_HEIGHT } from "@/features/analytics/chart-config";
 import { useCurrencyFormatters } from "@/features/analytics/use-currency-formatters";
 import { useTouchAwareTooltip } from "@/features/analytics/use-touch-aware-tooltip";
@@ -71,10 +72,10 @@ export function BudgetHistoryChart({
             <Info color="var(--mantine-color-dimmed)" size={14} />
           </Tooltip>
         </Group>
-        <Text c="dimmed" ff="monospace">
+        <Figure c="dimmed">
           {formatMoney(BigInt(budget.amount), budget.currency)}
           {BUDGET_FREQUENCY_SHORT[budget.frequency]}
-        </Text>
+        </Figure>
       </Group>
       <div ref={wrapperRef}>
         <BarChart

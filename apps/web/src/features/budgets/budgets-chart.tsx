@@ -272,7 +272,7 @@ function BudgetRow({
             </Tooltip>
           )}
         </Group>
-        <Hint ff="monospace">
+        <Hint figure>
           <Mark color={color}>
             {formatMoney(delta > 0n ? delta : -delta, snapshot.currency)}{" "}
             {delta > 0n ? "over" : "left"}
@@ -292,11 +292,11 @@ function BudgetRow({
         />
       </Box>
       <Group justify="space-between">
-        <Hint ff="monospace">
+        <Hint figure>
           {formatMoney(budgeted, snapshot.currency)}
           {BUDGET_FREQUENCY_SHORT[snapshot.frequency]}
         </Hint>
-        <Hint ff="monospace">
+        <Hint figure>
           {formatMoney(
             deltaPace > 0n ? deltaPace : -deltaPace,
             snapshot.currency,

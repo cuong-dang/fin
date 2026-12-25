@@ -1,3 +1,4 @@
+import { Figure } from "@/components/figure";
 import { Hint } from "@/components/hint";
 import {
   EmptyState,
@@ -363,7 +364,7 @@ function SortableRow({
                       <Hint>
                         {outLeg.accountName} → {inLeg.accountName}
                       </Hint>
-                      <Hint ff="monospace">
+                      <Hint figure>
                         {formatMoney(
                           BigInt(inLeg.amount),
                           inLeg.accountCurrency,
@@ -379,7 +380,7 @@ function SortableRow({
                     {line.tags.length > 0 &&
                       ` ${line.tags.map((t) => `#${t.name}`).join(" ")}`}
                   </Hint>
-                  <Hint ff="monospace">
+                  <Hint figure>
                     {formatMoney(BigInt(line.amount), line.currency)}
                   </Hint>
                 </Group>
@@ -438,13 +439,11 @@ function RowBody({
         <Hint>{metaParts.join(" · ")}</Hint>
       </Stack>
       <Stack align="flex-end" gap={0}>
-        <Text c={amountColor(tx, amount)} ff="monospace" fw={500}>
+        <Figure c={amountColor(tx, amount)} fw={500}>
           {formatMoney(amount, currency)}
-        </Text>
+        </Figure>
         {showRunningBalance && tx.balanceAfter !== undefined && (
-          <Hint ff="monospace">
-            {formatMoney(BigInt(tx.balanceAfter), currency)}
-          </Hint>
+          <Hint figure>{formatMoney(BigInt(tx.balanceAfter), currency)}</Hint>
         )}
       </Stack>
     </Group>

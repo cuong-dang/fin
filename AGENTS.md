@@ -186,6 +186,9 @@ Conventions that follow from these:
 - Names in a list are regular weight: an account, a bill, a
   transaction's first line. A name that heads a group of rows, such as
   a subcategory over its budgets, is a heading and gets weight 500.
+- Amounts and balances are a `Figure`, in monospace so their digits
+  line up; a secondary one is a `Hint` with `figure`. Words such as
+  "Paid off" aren't figures, even where a figure would go.
 - A trash can deletes saved data, always behind a confirm; that's
   `DestructiveIconButton`. An X takes something out of a form that
   isn't saved yet, such as a line, or clears a value; that's Mantine's

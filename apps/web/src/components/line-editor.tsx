@@ -1,4 +1,5 @@
 import { CreateNameModal } from "@/components/create-name-modal";
+import { Figure } from "@/components/figure";
 import { MoneyField } from "@/components/money-field";
 import { PickOrCreate } from "@/components/pick-or-create";
 import { SectionHeader } from "@/components/section-header";
@@ -13,7 +14,6 @@ import {
   Group,
   Input,
   Stack,
-  Text,
 } from "@mantine/core";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -196,9 +196,7 @@ export function MultiLineEditor({
         <Card>
           <Group justify="space-between">
             <SectionHeader compact>{summaryRow.label}</SectionHeader>
-            <Text ff="monospace" fw={500}>
-              {summaryRow.value}
-            </Text>
+            <Figure fw={500}>{summaryRow.value}</Figure>
           </Group>
         </Card>
       )}
