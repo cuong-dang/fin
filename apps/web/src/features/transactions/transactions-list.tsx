@@ -35,7 +35,6 @@ import { CSS } from "@dnd-kit/utilities";
 import type { EnrichedTransaction } from "@fin/schemas";
 import {
   ActionIcon,
-  Anchor,
   Box,
   Divider,
   Group,
@@ -268,19 +267,17 @@ function PendingRow({
       >
         <Check size={14} />
       </ActionIcon>
-      <Anchor
-        c="inherit"
+      <UnstyledButton
         component={Link}
         flex={1}
         to={`/transactions/${tx.id}/edit`}
-        underline="never"
       >
         <RowBody
           filterAccountId={filterAccountId}
           showRunningBalance={false}
           tx={tx}
         />
-      </Anchor>
+      </UnstyledButton>
     </Group>
   );
 }
@@ -336,12 +333,10 @@ function SortableRow({
           onToggle={() => setExpanded((v) => !v)}
         />
         {/* TX row */}
-        <Anchor
-          c="inherit"
+        <UnstyledButton
           component={Link}
           flex={1}
           to={`/transactions/${tx.id}/edit`}
-          underline="never"
         >
           <RowBody
             filterAccountId={filterAccountId}
@@ -387,7 +382,7 @@ function SortableRow({
               ))}
             </Stack>
           )}
-        </Anchor>
+        </UnstyledButton>
       </Group>
     </Box>
   );
