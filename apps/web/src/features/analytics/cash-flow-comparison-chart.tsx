@@ -166,29 +166,29 @@ export function CashFlowComparisonChart({
   return (
     <Card>
       <Stack>
-        <Group justify="space-between">
-          <ChartTitle
-            info="Compares the running total of cash flow in the current period against the same
-            point in prior periods. Each granularity has its own comparison set: weekly vs. last
-            week; monthly vs. last month and same month last year; yearly vs. last year. Daily is
-            not applicable. X-axis is bucket-of-period so lines align — day-of-period for weekly /
-            monthly (day 15 of this month vs. day 15 of last month), month-of-year for yearly
-            (1–12); months of different lengths draw lines of different lengths. Filter by
-            category or tag to narrow it down. Besides the categories, Out lists (Loan
-            principal), the part of loan payments that pays down the debt, and (Set-aside),
-            money moved into set-aside accounts less what came back. In lists (Loan
-            disbursements), money moved in from a loan account."
-            title="Cash flow pace"
-          />
-          <Group>
-            <SegmentedControl
-              data={DIRECTION_OPTIONS}
-              value={direction}
-              onChange={(v) => setDirection(v as Direction)}
-            />
-            <ChartFilterPanel filters={filters} />
-          </Group>
-        </Group>
+        <ChartTitle
+          info="Compares the running total of cash flow in the current period against the same
+          point in prior periods. Each granularity has its own comparison set: weekly vs. last
+          week; monthly vs. last month and same month last year; yearly vs. last year. Daily is
+          not applicable. X-axis is bucket-of-period so lines align — day-of-period for weekly /
+          monthly (day 15 of this month vs. day 15 of last month), month-of-year for yearly
+          (1–12); months of different lengths draw lines of different lengths. Filter by
+          category or tag to narrow it down. Besides the categories, Out lists (Loan
+          principal), the part of loan payments that pays down the debt, and (Set-aside),
+          money moved into set-aside accounts less what came back. In lists (Loan
+          disbursements), money moved in from a loan account."
+          right={
+            <Group>
+              <SegmentedControl
+                data={DIRECTION_OPTIONS}
+                value={direction}
+                onChange={(v) => setDirection(v as Direction)}
+              />
+              <ChartFilterPanel filters={filters} />
+            </Group>
+          }
+          title="Cash flow pace"
+        />
         <div ref={wrapperRef}>
           {periods.length === 0 ? (
             <EmptyState>Not applicable for daily granularity.</EmptyState>

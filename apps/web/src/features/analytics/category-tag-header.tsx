@@ -9,20 +9,26 @@ import {
   DIRECTION_OPTIONS,
 } from "./category-tag-state";
 import { ChartFilterPanel } from "./chart-filter-panel";
+import { ChartTitle } from "./chart-title";
 import { DrillRow } from "./drill-row";
 
 /**
- * Controls shared by the two "By category & tag" charts: the
- * Expense/Income switch and the filters, then the drill breadcrumb and
- * picker on their own row. The switch comes first because it decides
- * which categories the filters list.
+ * The header shared by the two "By category & tag" charts: the title
+ * row, with the Expense/Income switch and the filters at its end, then
+ * the drill breadcrumb and picker on their own row. The switch comes
+ * first because it decides which categories the filters list. `title`,
+ * `info` and `description` are ChartTitle's.
  */
 export function CategoryTagHeader({
   title,
+  info,
+  description,
   state,
   items,
 }: {
-  title: ReactNode;
+  title: string;
+  info: ReactNode;
+  description?: ReactNode;
   state: CategoryTagState;
   /** The chart's items at the current level, to drill into. */
   items: ChartItem[];
@@ -31,19 +37,23 @@ export function CategoryTagHeader({
 
   return (
     <>
-      <Group justify="space-between">
-        {title}
-        <Group>
-          <SegmentedControl
-            data={DIRECTION_OPTIONS}
-            value={state.direction}
-            onChange={(v) =>
-              state.onDirectionChange(v as CategoryChartDirection)
-            }
-          />
-          <ChartFilterPanel filters={state.filters} />
-        </Group>
-      </Group>
+      <ChartTitle
+        description={description}
+        info={info}
+        right={
+          <Group>
+            <SegmentedControl
+              data={DIRECTION_OPTIONS}
+              value={state.direction}
+              onChange={(v) =>
+                state.onDirectionChange(v as CategoryChartDirection)
+              }
+            />
+            <ChartFilterPanel filters={state.filters} />
+          </Group>
+        }
+        title={title}
+      />
       <DrillRow
         labels={state.drill.map((s) => s.label)}
         options={drillable.map((d) => ({ id: d.id, label: d.label }))}

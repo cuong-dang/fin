@@ -7,13 +7,12 @@ import {
 
 import type { Granularity } from "@fin/schemas";
 import { BarChart, ChartTooltip } from "@mantine/charts";
-import { Card, Stack, Text } from "@mantine/core";
+import { Card, Stack } from "@mantine/core";
 import { useMemo } from "react";
 import type { TooltipContentProps } from "recharts";
 
 import { CategoryTagHeader } from "./category-tag-header";
 import { useCategoryTagQuery, useCategoryTagState } from "./category-tag-state";
-import { ChartTitle } from "./chart-title";
 import { PALETTE } from "./palette";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 import { useTouchAwareTooltip } from "./use-touch-aware-tooltip";
@@ -162,21 +161,15 @@ export function CategoryTagPeriodChart({
     <Card>
       <Stack>
         <CategoryTagHeader
+          description={
+            start === end
+              ? formatRangeDate(start)
+              : `${formatRangeDate(start)} – ${formatRangeDate(end)}`
+          }
+          info="Where your money went (or came from) this period so far — the current day, week, month, or year per the granularity toggle. One total per category, largest first, including big-ticket items financed by loans, counted on the day you bought them. Filter by category or tag to narrow further. Useful for: what has this month actually cost, and what dominated it?"
           items={q.data?.items ?? []}
           state={state}
-          title={
-            <Stack gap={0}>
-              <ChartTitle
-                info="Where your money went (or came from) this period so far — the current day, week, month, or year per the granularity toggle. One total per category, largest first, including big-ticket items financed by loans, counted on the day you bought them. Filter by category or tag to narrow further. Useful for: what has this month actually cost, and what dominated it?"
-                title="By category & tag (period)"
-              />
-              <Text c="dimmed">
-                {start === end
-                  ? formatRangeDate(start)
-                  : `${formatRangeDate(start)} – ${formatRangeDate(end)}`}
-              </Text>
-            </Stack>
-          }
+          title="By category & tag (period)"
         />
         {q.isLoading || state.pending ? (
           <Loading />
