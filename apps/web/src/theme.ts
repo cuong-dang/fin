@@ -19,6 +19,14 @@ import {
  */
 export const ICON_SIZE = 14;
 
+/**
+ * The weight of text that stands out, such as a Heading or a
+ * transaction's amount: Mantine's medium (600), which its own labels
+ * and buttons use. `fw` passes its value through as is, so it takes
+ * this rather than "medium".
+ */
+export const MEDIUM_WEIGHT = "var(--mantine-font-weight-medium)";
+
 export const theme = createTheme({
   components: {
     ActionIcon: ActionIcon.extend({

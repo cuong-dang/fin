@@ -183,10 +183,12 @@ Consistency and function come before looks. The web UI is Mantine 9
 
 Conventions that follow from these:
 
-- Names in a list are regular weight: an account, a bill, a
+- Text is regular weight, or Mantine's medium where it stands out,
+  such as a transaction's amount: `fw={MEDIUM_WEIGHT}`, from
+  `theme.ts`, since `fw` reads no theme keys. Titles keep Mantine's
+  bold. Names in a list are regular: an account, a bill, a
   transaction's first line. A name that heads a group of rows, such as
-  a subcategory over its budgets, is a `Heading`, in Mantine's medium
-  weight.
+  a subcategory over its budgets, is a `Heading`.
 - Icons pass no `size`: `LucideProvider` in `main.tsx` makes them all
   `ICON_SIZE` (14px, from `theme.ts`).
 - Amounts and balances are a `Figure`, in monospace so their digits
