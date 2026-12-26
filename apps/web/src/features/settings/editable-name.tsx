@@ -31,14 +31,14 @@ export function EditableName({
       for (const k of invalidate) qc.invalidateQueries({ queryKey: k });
       setEditing(false);
     },
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   const del = useMutation({
     mutationFn: onDelete,
     onSuccess: () => {
       for (const k of invalidate) qc.invalidateQueries({ queryKey: k });
     },
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
 
   if (editing) {

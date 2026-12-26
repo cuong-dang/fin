@@ -257,7 +257,7 @@ function PendingRow({
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["accounts"] });
     },
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   return (
     <Group>

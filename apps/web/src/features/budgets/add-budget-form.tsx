@@ -43,7 +43,7 @@ export function AddBudgetForm({
       for (const k of invalidate) qc.invalidateQueries({ queryKey: k });
       setAmount("");
     },
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
 
   const trimmed = amount.trim();

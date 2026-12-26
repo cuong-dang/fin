@@ -258,7 +258,7 @@ function RefundForm({
           ))}
 
           <FormActions
-            error={create.error ? (create.error as Error).message : null}
+            error={create.error}
             pending={create.isPending}
             submitLabel="Create"
             onCancel={onCancel}

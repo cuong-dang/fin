@@ -13,7 +13,7 @@ export function FormActions({
   submitLabel,
   onCancel,
 }: {
-  error: string | null;
+  error: Error | null;
   extraActions?: ReactNode;
   pending: boolean;
   submitLabel: string;
@@ -21,7 +21,7 @@ export function FormActions({
 }) {
   return (
     <>
-      {error && <Alert color="red">{error}</Alert>}
+      {error && <Alert color="red">{error.message}</Alert>}
       <Group>
         <Button loading={pending} type="submit">
           {submitLabel}

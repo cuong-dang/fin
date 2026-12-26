@@ -95,17 +95,17 @@ function Form({
   const cancel = useMutation({
     mutationFn: () => cancelBill(bill.id),
     onSuccess: go,
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   const resume = useMutation({
     mutationFn: () => resumeBill(bill.id),
     onSuccess: go,
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   const del = useMutation({
     mutationFn: () => deleteBill(bill.id),
     onSuccess: go,
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
 
   const initial = deriveInitial(bill);
@@ -122,7 +122,7 @@ function Form({
       <BillForm
         accounts={accounts}
         categories={categories}
-        error={mutation.error ? (mutation.error as Error).message : null}
+        error={mutation.error}
         initialValues={initial}
         pending={mutation.isPending}
         submitLabel="Save"

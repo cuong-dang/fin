@@ -20,7 +20,7 @@ export function NewNameForm({
       for (const k of invalidate) qc.invalidateQueries({ queryKey: k });
       setName("");
     },
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   const trimmed = name.trim();
   return (

@@ -83,7 +83,7 @@ function GroupSection({
   const del = useMutation({
     mutationFn: () => deleteAccountGroup(group.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["account-groups"] }),
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   return (
     <Box component="section">
@@ -127,7 +127,7 @@ function AccountRowItem({ account }: { account: Account }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["accounts"] });
     },
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
 
   return (
@@ -175,12 +175,12 @@ function ArchivedRow({ account }: { account: Account }) {
   const unarchive = useMutation({
     mutationFn: () => unarchiveAccount(account.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["accounts"] }),
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   const del = useMutation({
     mutationFn: () => deleteAccount(account.id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["accounts"] }),
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   return (
     <Group justify="space-between">
