@@ -176,7 +176,7 @@ Consistency and function come before looks. The web UI is Mantine 9
 - Give each idea one shared home and reuse it everywhere the idea
   applies: a theme default in [apps/web/src/theme.ts], or a shared
   component such as `SectionHeader`, `PageShell` or `MoneyField`. For
-  example, secondary information is dimmed, smaller text.
+  example, secondary information is dimmed, smaller text: `Hint`.
 - Add a customization only when it has a functional or conceptual
   reason, and make the reason visible: a comment, or a small named
   component.
@@ -185,9 +185,16 @@ Conventions that follow from these:
 
 - Names in a list are regular weight: an account, a bill, a
   transaction's first line. A name that heads a group of rows, such as
-  a subcategory over its budgets, is a heading and gets weight 500.
+  a subcategory over its budgets, is a `Heading`, in Mantine's medium
+  weight.
+- Icons pass no `size`: `LucideProvider` in `main.tsx` makes them all
+  `ICON_SIZE` (14px, from `theme.ts`).
+- Amounts and balances are a `Figure`, in monospace so their digits
+  line up; a secondary one is a `Hint` with `figure`. Words such as
+  "Paid off" aren't figures, even where a figure would go.
 - A trash can deletes saved data, always behind a confirm; that's
-  `DestructiveIconButton`. An X takes something out of a form that
+  `DestructiveIconButton`. A page's Danger zone deletes with its text
+  version, `DestructiveButton`. An X takes something out of a form that
   isn't saved yet, such as a line, or clears a value; that's Mantine's
   gray `CloseButton`, which its inputs clear with too.
 

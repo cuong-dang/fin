@@ -8,8 +8,16 @@ import {
   Select,
   Stack,
   Text,
+  Title,
   Tooltip,
 } from "@mantine/core";
+
+/**
+ * Every icon's size, set for all of lucide's icons in main.tsx: the
+ * theme's text size, sm (14px), rather than lucide's 24. A spacer that
+ * stands in for an icon is as wide.
+ */
+export const ICON_SIZE = 14;
 
 export const theme = createTheme({
   components: {
@@ -67,6 +75,11 @@ export const theme = createTheme({
     Text: Text.extend({
       defaultProps: {
         size: "sm",
+      },
+    }),
+    Title: Title.extend({
+      defaultProps: {
+        order: 4,
       },
     }),
     // By default Mantine opens tooltips on mouse hover only, not on a

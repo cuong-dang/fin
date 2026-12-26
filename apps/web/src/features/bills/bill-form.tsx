@@ -1,4 +1,5 @@
 import { AccountSelect } from "@/components/account-select";
+import { FormActions } from "@/components/form-actions";
 import {
   emptyLine,
   MultiLineEditor,
@@ -17,9 +18,6 @@ import type {
   TransactionLineBody,
 } from "@fin/schemas";
 import {
-  Alert,
-  Button,
-  Group,
   Input,
   SegmentedControl,
   Select,
@@ -190,15 +188,12 @@ export function BillForm({
           />
         )}
 
-        {error && <Alert color="red">{error}</Alert>}
-        <Group>
-          <Button loading={pending} type="submit">
-            {submitLabel}
-          </Button>
-          <Button variant="subtle" onClick={onCancel}>
-            Cancel
-          </Button>
-        </Group>
+        <FormActions
+          error={error}
+          pending={pending}
+          submitLabel={submitLabel}
+          onCancel={onCancel}
+        />
       </Stack>
     </form>
   );

@@ -1,3 +1,5 @@
+import { Hint } from "@/components/hint";
+import { InfoTip } from "@/components/info-tip";
 import {
   EmptyState,
   LoadError,
@@ -20,7 +22,6 @@ import {
   Select,
   Stack,
   Text,
-  Tooltip,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Sigma } from "lucide-react";
@@ -79,25 +80,25 @@ export function BudgetsChart({
   return (
     <Card>
       <Stack>
-        <Group justify="space-between">
-          <ChartTitle
-            info="A snapshot of every active budget against this cycle's spend.
-            Filtered by the page's granularity (e.g., monthly granularity → monthly
-            budgets only) and currency. Pick a budget on the right to see its last
-            12 cycles."
-            title="Budgets"
-          />
-          {selectOptions.length > 0 && (
-            <Select
-              aria-label="Budget history"
-              clearable
-              data={selectOptions}
-              placeholder="View history of…"
-              value={budgetId}
-              onChange={setPickedId}
-            />
-          )}
-        </Group>
+        <ChartTitle
+          info="A snapshot of every active budget against this cycle's spend.
+          Filtered by the page's granularity (e.g., monthly granularity → monthly
+          budgets only) and currency. Pick a budget on the right to see its last
+          12 cycles."
+          right={
+            selectOptions.length > 0 && (
+              <Select
+                aria-label="Budget history"
+                clearable
+                data={selectOptions}
+                placeholder="View history of…"
+                value={budgetId}
+                onChange={setPickedId}
+              />
+            )
+          }
+          title="Budgets"
+        />
         {budgetId ? (
           <DrillView
             budgetId={budgetId}
@@ -259,24 +260,20 @@ function BudgetRow({
         <Group>
           <Text>{label}</Text>
           {snapshot.parentRollup && (
-            <Tooltip
+            <InfoTip
+              aria-label="Rollup of subcategory budgets"
+              icon={Sigma}
               label="Rollup — sums the per-cycle amounts of every subcategory budget
               under this category."
-            >
-              <Sigma
-                aria-label="Rollup of subcategory budgets"
-                color="var(--mantine-color-dimmed)"
-                size={14}
-              />
-            </Tooltip>
+            />
           )}
         </Group>
-        <Text c="dimmed" ff="monospace" size="xs">
+        <Hint figure>
           <Mark color={color}>
             {formatMoney(delta > 0n ? delta : -delta, snapshot.currency)}{" "}
             {delta > 0n ? "over" : "left"}
           </Mark>
-        </Text>
+        </Hint>
       </Group>
       <Box pos="relative">
         <Progress color={color} value={Math.min(pct, 100)} />
@@ -291,17 +288,17 @@ function BudgetRow({
         />
       </Box>
       <Group justify="space-between">
-        <Text c="dimmed" ff="monospace" size="xs">
+        <Hint figure>
           {formatMoney(budgeted, snapshot.currency)}
           {BUDGET_FREQUENCY_SHORT[snapshot.frequency]}
-        </Text>
-        <Text c="dimmed" ff="monospace" size="xs">
+        </Hint>
+        <Hint figure>
           {formatMoney(
             deltaPace > 0n ? deltaPace : -deltaPace,
             snapshot.currency,
           )}{" "}
           {deltaPace > 0n ? "over" : "under"}
-        </Text>
+        </Hint>
       </Group>
     </Stack>
   );

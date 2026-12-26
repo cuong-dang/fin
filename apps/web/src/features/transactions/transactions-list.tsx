@@ -1,3 +1,5 @@
+import { Figure } from "@/components/figure";
+import { Hint } from "@/components/hint";
 import {
   EmptyState,
   LoadError,
@@ -13,6 +15,7 @@ import {
   reorderTransactions,
 } from "@/lib/endpoints";
 import { formatMoney } from "@/lib/money";
+import { ICON_SIZE } from "@/theme";
 
 import {
   DndContext,
@@ -33,7 +36,6 @@ import { CSS } from "@dnd-kit/utilities";
 import type { EnrichedTransaction } from "@fin/schemas";
 import {
   ActionIcon,
-  Anchor,
   Box,
   Divider,
   Group,
@@ -264,21 +266,19 @@ function PendingRow({
         loading={mark.isPending}
         onClick={() => mark.mutate(localDateKey(new Date()))}
       >
-        <Check size={14} />
+        <Check />
       </ActionIcon>
-      <Anchor
-        c="inherit"
+      <UnstyledButton
         component={Link}
         flex={1}
         to={`/transactions/${tx.id}/edit`}
-        underline="never"
       >
         <RowBody
           filterAccountId={filterAccountId}
           showRunningBalance={false}
           tx={tx}
         />
-      </Anchor>
+      </UnstyledButton>
     </Group>
   );
 }
@@ -326,7 +326,7 @@ function SortableRow({
           {...listeners}
           aria-label="Drag to reorder"
         >
-          <GripVertical size={14} />
+          <GripVertical />
         </UnstyledButton>
         <LinesToggle
           expandable={expandable}
@@ -334,12 +334,10 @@ function SortableRow({
           onToggle={() => setExpanded((v) => !v)}
         />
         {/* TX row */}
-        <Anchor
-          c="inherit"
+        <UnstyledButton
           component={Link}
           flex={1}
           to={`/transactions/${tx.id}/edit`}
-          underline="never"
         >
           <RowBody
             filterAccountId={filterAccountId}
@@ -359,33 +357,33 @@ function SortableRow({
                   }
                   return (
                     <Group key="principal" justify="space-between">
-                      <Text c="dimmed" size="xs">
+                      <Hint>
                         {outLeg.accountName} → {inLeg.accountName}
-                      </Text>
-                      <Text c="dimmed" ff="monospace" size="xs">
+                      </Hint>
+                      <Hint figure>
                         {formatMoney(
                           BigInt(inLeg.amount),
                           inLeg.accountCurrency,
                         )}
-                      </Text>
+                      </Hint>
                     </Group>
                   );
                 })()}
               {tx.lines.map((line, i) => (
                 <Group key={i} justify="space-between">
-                  <Text c="dimmed" size="xs">
+                  <Hint>
                     {categoryLabel(line)}
                     {line.tags.length > 0 &&
                       ` ${line.tags.map((t) => `#${t.name}`).join(" ")}`}
-                  </Text>
-                  <Text c="dimmed" ff="monospace" size="xs">
+                  </Hint>
+                  <Hint figure>
                     {formatMoney(BigInt(line.amount), line.currency)}
-                  </Text>
+                  </Hint>
                 </Group>
               ))}
             </Stack>
           )}
-        </Anchor>
+        </UnstyledButton>
       </Group>
     </Box>
   );
@@ -405,14 +403,14 @@ function LinesToggle({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  if (!expandable) return <Box w={14} />;
+  if (!expandable) return <Box w={ICON_SIZE} />;
   return (
     <UnstyledButton
       aria-label={expanded ? "Collapse lines" : "Expand lines"}
       c="dimmed"
       onClick={onToggle}
     >
-      {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      {expanded ? <ChevronDown /> : <ChevronRight />}
     </UnstyledButton>
   );
 }
@@ -434,18 +432,14 @@ function RowBody({
     <Group justify="space-between">
       <Stack gap={0}>
         <Text>{primary}</Text>
-        <Text c="dimmed" size="xs">
-          {metaParts.join(" · ")}
-        </Text>
+        <Hint>{metaParts.join(" · ")}</Hint>
       </Stack>
       <Stack align="flex-end" gap={0}>
-        <Text c={amountColor(tx, amount)} ff="monospace" fw={500}>
+        <Figure c={amountColor(tx, amount)} fw={500}>
           {formatMoney(amount, currency)}
-        </Text>
+        </Figure>
         {showRunningBalance && tx.balanceAfter !== undefined && (
-          <Text c="dimmed" ff="monospace" size="xs">
-            {formatMoney(BigInt(tx.balanceAfter), currency)}
-          </Text>
+          <Hint figure>{formatMoney(BigInt(tx.balanceAfter), currency)}</Hint>
         )}
       </Stack>
     </Group>

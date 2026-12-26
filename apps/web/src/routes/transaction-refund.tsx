@@ -1,4 +1,7 @@
 import { AccountSelect } from "@/components/account-select";
+import { FormActions } from "@/components/form-actions";
+import { Heading } from "@/components/heading";
+import { Hint } from "@/components/hint";
 import { loadError, PageLoadError } from "@/components/load-state";
 import { MoneyField } from "@/components/money-field";
 import { PageShell } from "@/components/page-shell";
@@ -19,7 +22,6 @@ import { formatMoney, formatMoneyPlain } from "@/lib/money";
 import type { EnrichedTransaction, TransactionBody } from "@fin/schemas";
 import {
   Alert,
-  Button,
   Card,
   Checkbox,
   CloseButton,
@@ -171,13 +173,13 @@ function RefundForm({
             <Stack gap={0}>
               <Text c="dimmed">Refunding</Text>
               <Text>{primaryLabel(original) || "Untitled transaction"}</Text>
-              <Text c="dimmed" size="xs">
+              <Hint>
                 {original.date} · {originalLeg.accountName} ·{" "}
                 {formatMoney(
                   BigInt(originalLeg.amount),
                   originalLeg.accountCurrency,
                 )}
-              </Text>
+              </Hint>
             </Stack>
           </Card>
 
@@ -220,7 +222,7 @@ function RefundForm({
           {original.lines.map((line, i) => (
             <Card key={i}>
               <Stack gap={0}>
-                <Text fw={500}>{categoryLabel(line)}</Text>
+                <Heading>{categoryLabel(line)}</Heading>
                 {/* The X lines up with the inputs, not their labels
                     (flex-end), and is as tall as they are: 36px, the
                     inputs' default height, since CloseButton has no
@@ -255,17 +257,12 @@ function RefundForm({
             </Card>
           ))}
 
-          {create.error && (
-            <Alert color="red">{(create.error as Error).message}</Alert>
-          )}
-          <Group>
-            <Button loading={create.isPending} type="submit">
-              Create
-            </Button>
-            <Button variant="subtle" onClick={onCancel}>
-              Cancel
-            </Button>
-          </Group>
+          <FormActions
+            error={create.error ? (create.error as Error).message : null}
+            pending={create.isPending}
+            submitLabel="Create"
+            onCancel={onCancel}
+          />
         </Stack>
       </form>
     </PageShell>

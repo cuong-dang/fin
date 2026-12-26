@@ -1,3 +1,5 @@
+import { Heading } from "@/components/heading";
+import { Hint } from "@/components/hint";
 import { AccountsSidebar } from "@/features/accounts/accounts-sidebar";
 import { clearAuth } from "@/lib/auth.js";
 import { me } from "@/lib/endpoints.js";
@@ -12,7 +14,6 @@ import {
   Menu,
   NavLink,
   Stack,
-  Text,
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
@@ -69,7 +70,7 @@ export function AppLayoutRoute() {
             <Anchor component={Link} fw={600} to="/" underline="never">
               fin
             </Anchor>
-            <Title c="dimmed" fw={500} order={4}>
+            <Title c="dimmed" fw={500}>
               {pageLabel}
             </Title>
           </Group>
@@ -117,7 +118,7 @@ function NewTransactionButton() {
       component={Link}
       to="/transactions/new"
     >
-      <Plus size={14} />
+      <Plus />
     </ActionIcon>
   );
 }
@@ -132,22 +133,14 @@ function SetupMenu() {
     <Menu>
       <Menu.Target>
         <ActionIcon aria-label="Set up account or bill">
-          <Landmark size={14} />
+          <Landmark />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item
-          component={Link}
-          leftSection={<Wallet size={14} />}
-          to="/accounts/new"
-        >
+        <Menu.Item component={Link} leftSection={<Wallet />} to="/accounts/new">
           New account
         </Menu.Item>
-        <Menu.Item
-          component={Link}
-          leftSection={<Repeat size={14} />}
-          to="/bills/new"
-        >
+        <Menu.Item component={Link} leftSection={<Repeat />} to="/bills/new">
           New bill
         </Menu.Item>
       </Menu.Dropdown>
@@ -171,21 +164,17 @@ function UserMenu() {
       <Menu.Dropdown>
         <Menu.Label>
           <Stack gap={0}>
-            <Text fw={500}>{name}</Text>
-            <Text size="xs">{email}</Text>
+            <Heading>{name}</Heading>
+            <Hint>{email}</Hint>
           </Stack>
         </Menu.Label>
         <Menu.Divider />
-        <Menu.Item
-          component={Link}
-          leftSection={<Settings size={14} />}
-          to="/settings"
-        >
+        <Menu.Item component={Link} leftSection={<Settings />} to="/settings">
           Settings
         </Menu.Item>
         <Menu.Item
           color="red"
-          leftSection={<LogOut size={14} />}
+          leftSection={<LogOut />}
           onClick={() => {
             clearAuth();
             navigate("/signin", { replace: true });

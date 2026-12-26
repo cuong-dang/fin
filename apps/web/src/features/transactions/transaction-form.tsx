@@ -1,4 +1,5 @@
 import { AccountSelect } from "@/components/account-select";
+import { FormActions } from "@/components/form-actions";
 import {
   emptyLine,
   MultiLineEditor,
@@ -20,10 +21,8 @@ import type {
   TransactionLineBody,
 } from "@fin/schemas";
 import {
-  Alert,
   Button,
   Checkbox,
-  Group,
   SegmentedControl,
   Select,
   Stack,
@@ -569,16 +568,13 @@ export function TransactionForm({
               onChange={(e) => setDescription(e.target.value)}
             />
 
-            {error && <Alert color="red">{error}</Alert>}
-            <Group>
-              <Button loading={pending} type="submit">
-                {submitLabel}
-              </Button>
-              {extraActions}
-              <Button variant="subtle" onClick={onCancel}>
-                Cancel
-              </Button>
-            </Group>
+            <FormActions
+              error={error}
+              extraActions={extraActions}
+              pending={pending}
+              submitLabel={submitLabel}
+              onCancel={onCancel}
+            />
           </>
         )}
       </Stack>

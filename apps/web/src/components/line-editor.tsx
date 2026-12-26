@@ -1,4 +1,5 @@
 import { CreateNameModal } from "@/components/create-name-modal";
+import { Figure } from "@/components/figure";
 import { MoneyField } from "@/components/money-field";
 import { PickOrCreate } from "@/components/pick-or-create";
 import { SectionHeader } from "@/components/section-header";
@@ -13,7 +14,6 @@ import {
   Group,
   Input,
   Stack,
-  Text,
 } from "@mantine/core";
 import { Plus } from "lucide-react";
 import { useState } from "react";
@@ -84,16 +84,7 @@ export function SingleLineEditor({
         value={line.tagNames!}
         onChange={(v) => onUpdate({ tagNames: v })}
       />
-      <Button
-        leftSection={<Plus size={14} />}
-        variant="subtle"
-        // A Stack stretches its children, which would make this a
-        // full-width button.
-        w="fit-content"
-        onClick={onSplit}
-      >
-        Add line
-      </Button>
+      <AddLineButton onClick={onSplit} />
     </Stack>
   );
 }
@@ -182,27 +173,32 @@ export function MultiLineEditor({
           </Stack>
         </Card>
       ))}
-      <Button
-        leftSection={<Plus size={14} />}
-        variant="subtle"
-        // A Stack stretches its children, which would make this a
-        // full-width button.
-        w="fit-content"
-        onClick={onAdd}
-      >
-        Add line
-      </Button>
+      <AddLineButton onClick={onAdd} />
       {!amountOptional && (
         <Card>
           <Group justify="space-between">
             <SectionHeader compact>{summaryRow.label}</SectionHeader>
-            <Text ff="monospace" fw={500}>
-              {summaryRow.value}
-            </Text>
+            <Figure fw={500}>{summaryRow.value}</Figure>
           </Group>
         </Card>
       )}
     </Stack>
+  );
+}
+
+/** Both editors' "Add line", under their last line. */
+function AddLineButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      leftSection={<Plus />}
+      variant="subtle"
+      // A Stack stretches its children, which would make this a
+      // full-width button.
+      w="fit-content"
+      onClick={onClick}
+    >
+      Add line
+    </Button>
   );
 }
 
@@ -370,7 +366,7 @@ function TagsField({
           aria-label="Create new tag"
           onClick={() => setCreating(true)}
         >
-          <Plus size={14} />
+          <Plus />
         </ActionIcon>
       </Group>
       {creating && (

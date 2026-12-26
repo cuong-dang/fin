@@ -1,4 +1,7 @@
-import { Button, Group, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Figure } from "@/components/figure";
+import { Hint } from "@/components/hint";
+
+import { Button, Group, SimpleGrid, Stack } from "@mantine/core";
 import { Delete } from "lucide-react";
 import { useReducer, useRef } from "react";
 
@@ -70,19 +73,17 @@ export function MoneyCalculator({
     <Stack>
       {/* History — the running parenthesized expression. Empty until
           the first operator is pressed. */}
-      <Text c="dimmed" size="xs" ta="right">
-        {displayExpression(state) || "0"}
-      </Text>
-      <Text ff="monospace" fw={500} size="xl" ta="right">
+      <Hint ta="right">{displayExpression(state) || "0"}</Hint>
+      <Figure fw={500} size="xl" ta="right">
         {display}
-      </Text>
+      </Figure>
       <SimpleGrid cols={4} spacing={4}>
         <KeyButton onClick={() => safeDispatch({ kind: "clear" })}>C</KeyButton>
         <KeyButton onClick={() => safeDispatch({ kind: "negate" })}>
           ±
         </KeyButton>
         <KeyButton onClick={() => safeDispatch({ kind: "backspace" })}>
-          <Delete size={14} />
+          <Delete />
         </KeyButton>
         <KeyButton
           variant="filled"

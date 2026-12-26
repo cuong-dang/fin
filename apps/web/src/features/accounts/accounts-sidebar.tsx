@@ -1,3 +1,6 @@
+import { Figure } from "@/components/figure";
+import { Hint } from "@/components/hint";
+import { InfoTip } from "@/components/info-tip";
 import {
   EmptyState,
   LoadError,
@@ -118,9 +121,9 @@ function NetWorthSummary({ totals }: { totals: Map<string, bigint> }) {
   return (
     <Stack align="flex-end" gap={0}>
       {[...totals].map(([currency, amount]) => (
-        <Text key={currency} c="dimmed" ff="monospace">
+        <Figure key={currency} c="dimmed">
           {formatMoney(amount, currency)}
-        </Text>
+        </Figure>
       ))}
     </Stack>
   );
@@ -146,7 +149,7 @@ function GroupSection({
         component={UnstyledButton}
         label={
           <Group>
-            {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+            {collapsed ? <ChevronRight /> : <ChevronDown />}
             <SectionHeader compact>{group.name}</SectionHeader>
           </Group>
         }
@@ -156,9 +159,9 @@ function GroupSection({
         pl={0}
         rightSection={
           subtotal && (
-            <Text c="dimmed" ff="monospace">
+            <Figure c="dimmed">
               {formatMoney(subtotal.amount, subtotal.currency)}
-            </Text>
+            </Figure>
           )
         }
         onClick={onToggle}
@@ -192,13 +195,11 @@ function AccountItem({
   const nameRow = (
     <Group>
       {account.excludeFromNetWorth && (
-        <Tooltip label="Excluded from net worth">
-          <CircleOff
-            aria-label="Excluded from net worth"
-            color="var(--mantine-color-dimmed)"
-            size={14}
-          />
-        </Tooltip>
+        <InfoTip
+          aria-label="Excluded from net worth"
+          icon={CircleOff}
+          label="Excluded from net worth"
+        />
       )}
       <Text>{account.name}</Text>
     </Group>
@@ -249,11 +250,9 @@ function AccountItem({
       label={label}
       rightSection={
         <Stack align="flex-end" gap={0}>
-          <Text c="dimmed" ff="monospace">
-            {formatMoney(present, account.currency)}
-          </Text>
+          <Figure c="dimmed">{formatMoney(present, account.currency)}</Figure>
           {hasPending && !isCc && !isLoan && (
-            <Hint>avail {formatMoney(available, account.currency)}</Hint>
+            <Hint figure>avail {formatMoney(available, account.currency)}</Hint>
           )}
         </Stack>
       }
@@ -262,18 +261,10 @@ function AccountItem({
   );
 }
 
-/** The dimmed line under an account's name or balance. */
-function Hint({ children }: { children: ReactNode }) {
-  return (
-    <Text c="dimmed" ff="monospace" size="xs">
-      {children}
-    </Text>
-  );
-}
-
 /**
- * A bar under an account's name, over its hint: a card's credit left,
- * or a set-aside's progress to its goal. `value` is a percentage.
+ * A bar under an account's name, over its hint (a `Hint`): a card's
+ * credit left, or a set-aside's progress to its goal. `value` is a
+ * percentage.
  */
 function AccountBar({
   value,
@@ -287,7 +278,7 @@ function AccountBar({
   return (
     <Stack gap={0}>
       <Progress {...(color && { color })} size="sm" value={value} />
-      <Hint>{hint}</Hint>
+      {hint}
     </Stack>
   );
 }
@@ -310,7 +301,11 @@ function CreditLimitBar({
   return (
     <AccountBar
       color={color}
-      hint={`${formatMoney(limitRemaining, currency)} of ${formatMoney(creditLimit, currency)} left`}
+      hint={
+        <Hint figure>
+          {`${formatMoney(limitRemaining, currency)} of ${formatMoney(creditLimit, currency)} left`}
+        </Hint>
+      }
       value={pctRemaining}
     />
   );
@@ -343,17 +338,21 @@ function SetAsideHint({
   }
 
   if (plan.goal === null) {
-    return perPeriod === null ? null : <Hint>{perPeriod}</Hint>;
+    return perPeriod === null ? null : <Hint figure>{perPeriod}</Hint>;
   }
   const goal = BigInt(plan.goal);
-  let hint: string;
+  let hint: ReactNode;
   if (balance >= goal) {
-    hint = "Goal reached";
+    hint = <Hint>Goal reached</Hint>;
   } else if (plan.amountPerPeriod !== null) {
     const left = periodsLeft(goal - balance, BigInt(plan.amountPerPeriod));
-    hint = `~${left} left · ${perPeriod}`;
+    hint = <Hint figure>{`~${left} left · ${perPeriod}`}</Hint>;
   } else {
-    hint = `${formatMoney(balance, currency)} of ${formatMoney(goal, currency)}`;
+    hint = (
+      <Hint figure>
+        {`${formatMoney(balance, currency)} of ${formatMoney(goal, currency)}`}
+      </Hint>
+    );
   }
   return <AccountBar hint={hint} value={percentOf(balance, goal)} />;
 }
@@ -388,7 +387,7 @@ function LoanRemainingHint({
 
   const remaining = periodsLeft(-balance, amountPerPeriod);
   return (
-    <Hint>
+    <Hint figure>
       ~{Number(remaining)} left · {formatMoney(amountPerPeriod, currency)}
       {FREQUENCY_SUFFIX[frequency]}
     </Hint>
@@ -428,7 +427,7 @@ function ArchiveLoanButton({
           }
         }}
       >
-        <Archive size={14} />
+        <Archive />
       </ActionIcon>
     </Tooltip>
   );

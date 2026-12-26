@@ -104,7 +104,7 @@ export function AccountSelect({
       renderOption={({ option, checked }) =>
         option.value === SHOW_ALL ? (
           <>
-            <ChevronDown size={14} />
+            <ChevronDown />
             <span>{option.label}</span>
           </>
         ) : (

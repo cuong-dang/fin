@@ -1,4 +1,5 @@
 import { SectionHeader } from "@/components/section-header";
+import { ICON_SIZE } from "@/theme";
 
 import {
   ActionIcon,
@@ -41,12 +42,12 @@ function renderNode({
           display="flex"
           onClick={() => tree.toggleExpanded(node.value)}
         >
-          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {expanded ? <ChevronDown /> : <ChevronRight />}
         </UnstyledButton>
       ) : (
         // Keeps a row without a chevron in line with the rows that
         // have one.
-        <Box w={14} />
+        <Box w={ICON_SIZE} />
       )}
       <Checkbox
         checked={checked}
@@ -103,7 +104,7 @@ export function ChartFilterPanel({ filters }: { filters: ChartFiltersState }) {
           aria-label="Filters"
           {...(filters.filtered && { variant: "filled" })}
         >
-          <Funnel size={14} />
+          <Funnel />
         </ActionIcon>
       </Popover.Target>
       <Popover.Dropdown>

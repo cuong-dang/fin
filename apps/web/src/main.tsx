@@ -4,12 +4,13 @@ import "./globals.css";
 
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { LucideProvider } from "lucide-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 
 import { App } from "./app";
-import { theme } from "./theme";
+import { ICON_SIZE, theme } from "./theme";
 
 // Failed queries show their error at once. By default TanStack
 // retries three times over about 7 seconds, and pages render nothing
@@ -21,11 +22,13 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <MantineProvider theme={theme}>
-      <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </QueryClientProvider>
+      <LucideProvider size={ICON_SIZE}>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </QueryClientProvider>
+      </LucideProvider>
     </MantineProvider>
   </StrictMode>,
 );

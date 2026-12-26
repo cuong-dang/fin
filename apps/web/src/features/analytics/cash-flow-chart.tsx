@@ -134,9 +134,8 @@ export function CashFlowChart({
   return (
     <Card>
       <Stack>
-        <Group justify="space-between">
-          <ChartTitle
-            info={`How much cash is going in and out of your everyday accounts each period — checking, savings, and credit cards. Loan payments count as cash out (real cash leaves your account, even though they're recorded as transfers), but purchases charged directly to a loan account (e.g., BNPL) don't — that's debt incurred, not cash leaving, and surfaces here only when you actually pay the loan.
+        <ChartTitle
+          info={`How much cash is going in and out of your everyday accounts each period — checking, savings, and credit cards. Loan payments count as cash out (real cash leaves your account, even though they're recorded as transfers), but purchases charged directly to a loan account (e.g., BNPL) don't — that's debt incurred, not cash leaving, and surfaces here only when you actually pay the loan.
 
 Out is split into four buckets:
 • Bill — charges linked to a recurring bill template.
@@ -149,21 +148,22 @@ In is split by income category, plus (Loan disbursements): money moved into your
 Filter by category or tag to narrow it down, at every level.
 
 Useful for: do I have enough cushion this month? Could I afford another $X recurring payment?`}
-            title="Cash flow"
-          />
-          <Group>
-            <SegmentedControl
-              data={DIRECTION_OPTIONS}
-              value={state.direction}
-              onChange={(v) => {
-                if (v === direction) return;
-                setDirection(v as Direction);
-                setDrill([]);
-              }}
-            />
-            <ChartFilterPanel filters={filters} />
-          </Group>
-        </Group>
+          right={
+            <Group>
+              <SegmentedControl
+                data={DIRECTION_OPTIONS}
+                value={state.direction}
+                onChange={(v) => {
+                  if (v === direction) return;
+                  setDirection(v as Direction);
+                  setDrill([]);
+                }}
+              />
+              <ChartFilterPanel filters={filters} />
+            </Group>
+          }
+          title="Cash flow"
+        />
         {/* Net never has a drill: switching direction clears it, and
             Net is a leaf, so there's nothing to pick. */}
         <DrillRow

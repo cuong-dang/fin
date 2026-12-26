@@ -1,4 +1,5 @@
 import { DangerZone } from "@/components/danger-zone";
+import { DestructiveButton } from "@/components/destructive-button";
 import { loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { BillForm, type InitialBillValues } from "@/features/bills/bill-form";
@@ -156,21 +157,12 @@ function Form({
               Cancel bill
             </Button>
           )}
-          <Button
-            color="red"
-            variant="light"
-            onClick={() => {
-              if (
-                confirm(
-                  "Delete this bill? Past transactions become unlinked but are preserved. This cannot be undone.",
-                )
-              ) {
-                del.mutate();
-              }
-            }}
+          <DestructiveButton
+            confirmMessage="Delete this bill? Past transactions become unlinked but are preserved. This cannot be undone."
+            onConfirm={() => del.mutate()}
           >
             Delete bill
-          </Button>
+          </DestructiveButton>
         </Group>
       </DangerZone>
     </PageShell>

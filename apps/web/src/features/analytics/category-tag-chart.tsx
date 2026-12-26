@@ -11,7 +11,6 @@ import { Card, Stack } from "@mantine/core";
 import { CategoryTagHeader } from "./category-tag-header";
 import { useCategoryTagQuery, useCategoryTagState } from "./category-tag-state";
 import { CHART_HEIGHT } from "./chart-config";
-import { ChartTitle } from "./chart-title";
 import { SortedBarChart } from "./sorted-bar-chart";
 import { useCurrencyFormatters } from "./use-currency-formatters";
 
@@ -59,14 +58,10 @@ export function CategoryTagChart({
     <Card>
       <Stack>
         <CategoryTagHeader
+          info="Where your money goes (or comes from), broken down by category — including big-ticket items financed by loans, counted on the day you bought them. Filter by category or tag to narrow further. Useful for: what am I actually spending on? Is any category creeping up?"
           items={items}
           state={state}
-          title={
-            <ChartTitle
-              info="Where your money goes (or comes from), broken down by category — including big-ticket items financed by loans, counted on the day you bought them. Filter by category or tag to narrow further. Useful for: what am I actually spending on? Is any category creeping up?"
-              title="By category & tag (trend)"
-            />
-          }
+          title="By category & tag (trend)"
         />
         {q.isLoading || state.pending ? (
           <Loading />

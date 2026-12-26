@@ -59,7 +59,7 @@ export function PickOrCreate({
           aria-label={`Create new ${label.toLowerCase()}`}
           onClick={() => setCreating(true)}
         >
-          <Plus size={14} />
+          <Plus />
         </ActionIcon>
       </Group>
       {creating && (
