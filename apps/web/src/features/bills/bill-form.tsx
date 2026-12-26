@@ -69,7 +69,7 @@ export function BillForm({
   onSubmit: (body: CreateBillBody) => void;
   onCancel: () => void;
   pending: boolean;
-  error: string | null;
+  error: Error | null;
 }) {
   const defaults: InitialBillValues = initialValues ?? {
     name: "",

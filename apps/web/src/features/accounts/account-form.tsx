@@ -103,7 +103,7 @@ export function AccountForm({
   submitLabel: string;
   onCancel: () => void;
   pending: boolean;
-  error: string | null;
+  error: Error | null;
 }) {
   const isEdit = mode.kind === "edit";
   const defaults = initialValues ?? EMPTY_VALUES;

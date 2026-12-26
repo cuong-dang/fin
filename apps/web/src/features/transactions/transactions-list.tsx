@@ -15,7 +15,7 @@ import {
   reorderTransactions,
 } from "@/lib/endpoints";
 import { formatMoney } from "@/lib/money";
-import { ICON_SIZE } from "@/theme";
+import { ICON_SIZE, MEDIUM_WEIGHT } from "@/theme";
 
 import {
   DndContext,
@@ -257,7 +257,7 @@ function PendingRow({
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["accounts"] });
     },
-    onError: (e) => alert((e as Error).message),
+    onError: (e) => alert(e.message),
   });
   return (
     <Group>
@@ -435,7 +435,7 @@ function RowBody({
         <Hint>{metaParts.join(" · ")}</Hint>
       </Stack>
       <Stack align="flex-end" gap={0}>
-        <Figure c={amountColor(tx, amount)} fw={500}>
+        <Figure c={amountColor(tx, amount)} fw={MEDIUM_WEIGHT}>
           {formatMoney(amount, currency)}
         </Figure>
         {showRunningBalance && tx.balanceAfter !== undefined && (

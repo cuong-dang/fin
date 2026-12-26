@@ -3,6 +3,7 @@ import { Hint } from "@/components/hint";
 import { AccountsSidebar } from "@/features/accounts/accounts-sidebar";
 import { clearAuth } from "@/lib/auth.js";
 import { me } from "@/lib/endpoints.js";
+import { MEDIUM_WEIGHT } from "@/theme";
 
 import {
   ActionIcon,
@@ -67,12 +68,15 @@ export function AppLayoutRoute() {
               size="sm"
               onClick={toggle}
             />
-            <Anchor component={Link} fw={600} to="/" underline="never">
+            <Anchor
+              component={Link}
+              fw={MEDIUM_WEIGHT}
+              to="/"
+              underline="never"
+            >
               fin
             </Anchor>
-            <Title c="dimmed" fw={500}>
-              {pageLabel}
-            </Title>
+            <Title c="dimmed">{pageLabel}</Title>
           </Group>
           <Group>
             <NewTransactionButton />

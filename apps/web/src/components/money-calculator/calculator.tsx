@@ -1,5 +1,6 @@
 import { Figure } from "@/components/figure";
 import { Hint } from "@/components/hint";
+import { MEDIUM_WEIGHT } from "@/theme";
 
 import { Button, Group, SimpleGrid, Stack } from "@mantine/core";
 import { Delete } from "lucide-react";
@@ -74,7 +75,7 @@ export function MoneyCalculator({
       {/* History — the running parenthesized expression. Empty until
           the first operator is pressed. */}
       <Hint ta="right">{displayExpression(state) || "0"}</Hint>
-      <Figure fw={500} size="xl" ta="right">
+      <Figure fw={MEDIUM_WEIGHT} size="xl" ta="right">
         {display}
       </Figure>
       <SimpleGrid cols={4} spacing={4}>

@@ -99,7 +99,7 @@ export function TransactionForm({
   onSubmit: (body: TransactionBody) => void;
   onCancel: () => void;
   pending: boolean;
-  error: string | null;
+  error: Error | null;
   /** Extra buttons rendered alongside Save / Cancel (e.g., "Refund"). */
   extraActions?: ReactNode;
 }) {

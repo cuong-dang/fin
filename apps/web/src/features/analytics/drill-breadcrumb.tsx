@@ -1,3 +1,5 @@
+import { MEDIUM_WEIGHT } from "@/theme";
+
 import { Breadcrumbs, Button, Text } from "@mantine/core";
 
 /**
@@ -5,8 +7,9 @@ import { Breadcrumbs, Button, Text } from "@mantine/core";
  * nothing to show, so it renders nothing. The first crumb names the top
  * level, such as Expense or Out, then comes one per drilled level. Each
  * crumb is a button that pops the drill back to its depth, except the
- * last: plain text marking the current position. The caller computes
- * the labels — this component is state-shape agnostic.
+ * last: plain text in the buttons' weight, marking the current
+ * position. The caller computes the labels — this component is
+ * state-shape agnostic.
  */
 export function DrillBreadcrumb({
   rootLabel,
@@ -25,7 +28,7 @@ export function DrillBreadcrumb({
     <Breadcrumbs separator="›">
       {crumbs.map((label, depth) =>
         depth === labels.length ? (
-          <Text key={depth} fw={500}>
+          <Text key={depth} fw={MEDIUM_WEIGHT}>
             {label}
           </Text>
         ) : (

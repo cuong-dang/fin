@@ -3,6 +3,7 @@ import { Figure } from "@/components/figure";
 import { MoneyField } from "@/components/money-field";
 import { PickOrCreate } from "@/components/pick-or-create";
 import { SectionHeader } from "@/components/section-header";
+import { MEDIUM_WEIGHT } from "@/theme";
 
 import type { CategoryWithSubs, TransactionLineBody } from "@fin/schemas";
 import {
@@ -178,7 +179,7 @@ export function MultiLineEditor({
         <Card>
           <Group justify="space-between">
             <SectionHeader compact>{summaryRow.label}</SectionHeader>
-            <Figure fw={500}>{summaryRow.value}</Figure>
+            <Figure fw={MEDIUM_WEIGHT}>{summaryRow.value}</Figure>
           </Group>
         </Card>
       )}

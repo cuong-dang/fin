@@ -159,9 +159,7 @@ function PickerForm({
             })}
           </Table.Tbody>
         </Table>
-        {mutation.error && (
-          <Alert color="red">{(mutation.error as Error).message}</Alert>
-        )}
+        {mutation.error && <Alert color="red">{mutation.error.message}</Alert>}
         <Group>
           <Button loading={mutation.isPending} type="submit">
             Save

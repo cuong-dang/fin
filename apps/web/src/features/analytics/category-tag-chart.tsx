@@ -58,7 +58,7 @@ export function CategoryTagChart({
     <Card>
       <Stack>
         <CategoryTagHeader
-          info="Where your money goes (or comes from), broken down by category — including big-ticket items financed by loans, counted on the day you bought them. Filter by category or tag to narrow further. Useful for: what am I actually spending on? Is any category creeping up?"
+          info="Where your money goes or comes from, by category, over time."
           items={items}
           state={state}
           title="By category & tag (trend)"

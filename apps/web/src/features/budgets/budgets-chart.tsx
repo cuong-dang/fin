@@ -81,10 +81,7 @@ export function BudgetsChart({
     <Card>
       <Stack>
         <ChartTitle
-          info="A snapshot of every active budget against this cycle's spend.
-          Filtered by the page's granularity (e.g., monthly granularity → monthly
-          budgets only) and currency. Pick a budget on the right to see its last
-          12 cycles."
+          info="How this cycle's spending is tracking against each budget."
           right={
             selectOptions.length > 0 && (
               <Select
@@ -263,8 +260,7 @@ function BudgetRow({
             <InfoTip
               aria-label="Rollup of subcategory budgets"
               icon={Sigma}
-              label="Rollup — sums the per-cycle amounts of every subcategory budget
-              under this category."
+              label="This category's subcategory budgets, added up."
             />
           )}
         </Group>
