@@ -135,19 +135,7 @@ export function CashFlowChart({
     <Card>
       <Stack>
         <ChartTitle
-          info={`How much cash is going in and out of your everyday accounts each period — checking, savings, and credit cards. Loan payments count as cash out (real cash leaves your account, even though they're recorded as transfers), but purchases charged directly to a loan account (e.g., BNPL) don't — that's debt incurred, not cash leaving, and surfaces here only when you actually pay the loan.
-
-Out is split into four buckets:
-• Bill — charges linked to a recurring bill template.
-• Loan — principal portion of loan payments (the part that pays down debt).
-• Set-aside — money moved into a set-aside account, such as escrow or a sinking fund: it's spoken for once it's there. Money moved back out takes away from it, so a period can come out negative. What a set-aside itself pays or earns stays out of cash flow; the by-category chart still counts it.
-• Spending — everything else: day-to-day purchases, one-offs, and the interest portion of loan payments. Equals what the by-category chart shows under Expense, minus bills and what's charged to a loan or paid from a set-aside.
-
-In is split by income category, plus (Loan disbursements): money moved into your account from a loan. It counts as cash in because it lands in your account, and paying it back counts as cash out.
-
-Filter by category or tag to narrow it down, at every level.
-
-Useful for: do I have enough cushion this month? Could I afford another $X recurring payment?`}
+          info="How much cash is left over each period, after all expenses, loan payments and set-asides."
           right={
             <Group>
               <SegmentedControl

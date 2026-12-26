@@ -17,8 +17,7 @@ import { BUDGET_FREQUENCY_SHORT } from "./frequency-label";
  * Per-budget history: bar chart of actuals across the last N cycles,
  * with a horizontal reference line at the budget's *current*
  * amount. We don't track historical budget changes in v1, so every
- * past bar is compared against today's amount — the chart caption
- * notes this explicitly.
+ * past bar is compared against today's amount.
  */
 export function BudgetHistoryChart({
   history,
@@ -65,11 +64,7 @@ export function BudgetHistoryChart({
       <Group justify="space-between">
         <Group>
           <Heading>{label}</Heading>
-          <InfoTip
-            label="Comparing each cycle's spend against the budget's current amount.
-            We don't track historical budget changes yet — bars prior to your most
-            recent edit still compare against today's cap."
-          />
+          <InfoTip label="How each recent cycle's spending compared with this budget." />
         </Group>
         <Figure c="dimmed">
           {formatMoney(BigInt(budget.amount), budget.currency)}

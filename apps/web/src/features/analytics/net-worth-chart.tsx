@@ -56,7 +56,7 @@ export function NetWorthChart({
     <Card>
       <Stack>
         <ChartTitle
-          info="Everything you own minus everything you owe, tracked over time. Assets sit above zero; debts (credit-card balances and loans) sit below zero; the net line is the difference. Useful for: am I building wealth?"
+          info="What you own minus what you owe, over time."
           title="Net worth"
         />
         {q.isLoading ? (

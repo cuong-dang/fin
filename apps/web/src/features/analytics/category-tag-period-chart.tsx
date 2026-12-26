@@ -166,7 +166,7 @@ export function CategoryTagPeriodChart({
               ? formatRangeDate(start)
               : `${formatRangeDate(start)} – ${formatRangeDate(end)}`
           }
-          info="Where your money went (or came from) this period so far — the current day, week, month, or year per the granularity toggle. One total per category, largest first, including big-ticket items financed by loans, counted on the day you bought them. Filter by category or tag to narrow further. Useful for: what has this month actually cost, and what dominated it?"
+          info="What this period has cost or brought in so far, by category."
           items={q.data?.items ?? []}
           state={state}
           title="By category & tag (period)"
