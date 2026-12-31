@@ -94,8 +94,7 @@ export type SeedAccountOpts = {
   currency?: string;
   creditLimit?: bigint;
   loanId?: string;
-  /** Rows in `account_pickers`. None by default, unlike the create
-   *  route, which ticks by type. */
+  /** Rows in `account_pickers`. None by default, like a new account. */
   pickers?: AccountPicker[];
 };
 

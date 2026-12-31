@@ -103,17 +103,6 @@ describe("account pickers", () => {
     "transfer_to",
     "payment_from",
   ];
-  const CARD: AccountPicker[] = [
-    "expense",
-    "income",
-    "transfer_from",
-    "payment_from",
-  ];
-  const SET_ASIDE: AccountPicker[] = [
-    "expense",
-    "transfer_from",
-    "payment_from",
-  ];
 
   async function world() {
     const ids = await seedWorkspaceAndUser();
@@ -178,7 +167,7 @@ describe("account pickers", () => {
     };
   }
 
-  it("ticks a new account by its type", async () => {
+  it("starts a new account with nothing ticked, whatever its type", async () => {
     const w = await world();
     await w.create("loan", "Car loan");
     await w.create("checking_savings", "Checking");
@@ -187,9 +176,9 @@ describe("account pickers", () => {
 
     assert.deepEqual(await w.pickers(), {
       "Car loan": [],
-      Checking: ALL,
-      Card: CARD,
-      Escrow: SET_ASIDE,
+      Checking: [],
+      Card: [],
+      Escrow: [],
     });
   });
 
@@ -198,13 +187,18 @@ describe("account pickers", () => {
     const checking = await w.create("checking_savings", "Checking");
     const card = await w.create("credit_card", "Card");
 
-    const saved = await w.save([
+    const both = await w.save([
+      { accountId: checking, pickers: ALL },
+      { accountId: card, pickers: ["expense"] },
+    ]);
+    assert.equal(both.statusCode, 204, both.body);
+    const one = await w.save([
       { accountId: checking, pickers: ["payment_from", "income"] },
     ]);
-    assert.equal(saved.statusCode, 204, saved.body);
+    assert.equal(one.statusCode, 204, one.body);
     assert.deepEqual(await w.pickers(), {
       Checking: ["income", "payment_from"],
-      Card: CARD,
+      Card: ["expense"],
     });
 
     // A picker can end up with nothing ticked.

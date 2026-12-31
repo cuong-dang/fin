@@ -98,8 +98,7 @@ Likely the source of the "Validation failed" reports.
 Settings › Account pickers ticks are shared across the workspace
 (`account_pickers` has no `user_id`). Per person is more correct: two
 people sharing a workspace use different cards. It'd add `user_id` to
-the table's key, and a new member would start from the type defaults
-(`defaultPickers` in `apps/server/src/lib/account-pickers.ts`).
+the table's key, and a new member would start with nothing ticked.
 
 ### Transfers between currencies
 

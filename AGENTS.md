@@ -139,10 +139,9 @@ to pay go by account type, and they pass no `picker`. Any active
 account can be ticked anywhere. Archived accounts are left out of
 every picker except as the current value.
 
-Ticks live in `account_pickers`, shared across the workspace. New
-accounts start ticked by type (`defaultPickers` in
-[apps/server/src/lib/account-pickers.ts]); after that they're the
-user's. A picker with nothing ticked lists only "Show all accounts".
+Ticks live in `account_pickers`, shared across the workspace. Every
+tick is the user's: a new account has none. A picker with nothing
+ticked lists only "Show all accounts".
 
 ## Workspace scoping
 
