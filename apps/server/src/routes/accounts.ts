@@ -398,8 +398,9 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /**
-   * Settings › Account pickers save. Each listed account's ticks are
-   * replaced; accounts left out keep theirs.
+   * Account pickers save, from Settings or from a picker's own checkbox.
+   * Each listed account's ticks are replaced; accounts left out keep
+   * theirs.
    */
   app.put("/pickers", async (req, reply) => {
     const body = updateAccountPickersBody.parse(req.body);

@@ -140,8 +140,10 @@ account can be ticked anywhere. Archived accounts are left out of
 every picker except as the current value.
 
 Ticks live in `account_pickers`, shared across the workspace. Every
-tick is the user's: a new account has none. A picker with nothing
-ticked lists only "Show all accounts".
+tick is the user's: a new account has none. Picking an unticked account
+brings up a checkbox under the picker that ticks it there. It saves at
+once, apart from the form, and never comes up for an account the form
+filled in. A picker with nothing ticked lists only "Show all accounts".
 
 ## Workspace scoping
 

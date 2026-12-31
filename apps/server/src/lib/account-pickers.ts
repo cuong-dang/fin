@@ -1,8 +1,9 @@
 /**
  * Account pickers: the accounts each transaction-form picker lists
- * before "Show all accounts" (Settings › Account pickers). Every tick
- * is the user's; a new account has none. A picker can have nothing
- * ticked, and then lists only "Show all accounts".
+ * before "Show all accounts". Every tick is the user's, made in
+ * Settings › Account pickers or in the picker itself; a new account has
+ * none. A picker can have nothing ticked, and then lists only "Show all
+ * accounts".
  */
 
 import type { AccountPicker } from "@fin/schemas";
@@ -12,9 +13,9 @@ import { schema, type Tx } from "../db/index.js";
 import { ownedParentActive } from "./authz.js";
 
 /**
- * Applies a Settings › Account pickers save: each listed account's
- * ticks are replaced, and accounts left out keep theirs. Returns false,
- * writing nothing, if a listed account isn't active in the workspace.
+ * Replaces each listed account's ticks; accounts left out keep theirs.
+ * Returns false, writing nothing, if a listed account isn't active in
+ * the workspace.
  */
 export async function savePickers(
   tx: Tx,

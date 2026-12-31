@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import type { Account, AccountPicker } from "@fin/schemas";
 
-import { pickerAccounts } from "./account-pickers";
+import { pickerAccounts, withTick } from "./account-pickers";
 
 function account(id: string, pickers: AccountPicker[]): Account {
   return {
@@ -70,5 +70,22 @@ describe("pickerAccounts", () => {
     const r = pickerAccounts([card, loan], "transfer_to", "", false);
     assert.deepEqual(ids(r), []);
     assert.equal(r.hasMore, true);
+  });
+});
+
+describe("withTick", () => {
+  it("ticks or unticks one picker and keeps the rest", () => {
+    const ticks: AccountPicker[] = ["expense", "payment_from"];
+    assert.deepEqual(withTick(ticks, "income", true), [
+      "expense",
+      "income",
+      "payment_from",
+    ]);
+    assert.deepEqual(withTick(ticks, "expense", false), ["payment_from"]);
+  });
+
+  it("lists a picker once, even if it was already ticked", () => {
+    assert.deepEqual(withTick(["expense"], "expense", true), ["expense"]);
+    assert.deepEqual(withTick([], "expense", false), []);
   });
 });
