@@ -184,7 +184,6 @@ function AlwaysShowCheckbox({
     // Returned, so the save stays pending, showing the new tick, until
     // the account has it.
     onSuccess: () => qc.invalidateQueries({ queryKey: ["accounts"] }),
-    onError: (e) => alert(e.message),
     // One at a time, so an untick right after a tick lands last.
     scope: { id: "account-pickers" },
   });

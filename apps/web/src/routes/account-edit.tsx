@@ -141,7 +141,6 @@ function EditForm({
       <AccountForm
         allAccounts={allAccounts}
         categories={categories}
-        error={mutation.error}
         groups={groups}
         initialValues={initialValues}
         mode={{

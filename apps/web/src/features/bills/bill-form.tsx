@@ -59,7 +59,6 @@ export function BillForm({
   onSubmit,
   onCancel,
   pending,
-  error,
 }: {
   accounts: Account[];
   categories: CategoryWithSubs[];
@@ -69,7 +68,6 @@ export function BillForm({
   onSubmit: (body: CreateBillBody) => void;
   onCancel: () => void;
   pending: boolean;
-  error: Error | null;
 }) {
   const defaults: InitialBillValues = initialValues ?? {
     name: "",
@@ -189,7 +187,6 @@ export function BillForm({
         )}
 
         <FormActions
-          error={error}
           pending={pending}
           submitLabel={submitLabel}
           onCancel={onCancel}

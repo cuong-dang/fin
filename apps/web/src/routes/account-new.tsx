@@ -54,7 +54,6 @@ export function AccountNewRoute() {
       <AccountForm
         allAccounts={accountsQ.data ?? []}
         categories={categoriesQ.data ?? []}
-        error={mutation.error}
         groups={groupsQ.data ?? []}
         mode={{ kind: "new", onSubmit: (body) => mutation.mutate(body) }}
         pending={mutation.isPending}

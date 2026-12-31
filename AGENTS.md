@@ -160,6 +160,10 @@ accounts via `account_groups`, subcategories via `categories`).
   [apps/web/src/lib/endpoints.ts]. Don't `fetch` directly.
 - Mutations: `useMutation` + `qc.invalidateQueries(...)` in `onSuccess`.
   Don't add manual refetches.
+- A failed mutation alerts its message from one place, the default
+  `onError` in [apps/web/src/main.tsx]. Don't show the error in the
+  component too, or give a mutation its own `onError`, which replaces
+  the default: undo things in `onSettled`.
 - Routing: React Router 7. Use `<Link to=...>`, `useNavigate`,
   `useParams`, `useSearchParams`. Never `next/link` / `next/navigation`.
 

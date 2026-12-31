@@ -57,7 +57,6 @@ function Form({ group }: { group: AccountGroup }) {
             onChange={(e) => setName(e.target.value)}
           />
           <FormActions
-            error={mutation.error}
             pending={mutation.isPending}
             submitLabel="Save"
             onCancel={goBack}
