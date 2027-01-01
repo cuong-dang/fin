@@ -11,7 +11,14 @@ import {
 } from "@/lib/endpoints";
 
 import type { CategoryWithSubs, UpdateCategoryBody } from "@fin/schemas";
-import { CloseButton, Group, Input, Stack, TextInput } from "@mantine/core";
+import {
+  Checkbox,
+  CloseButton,
+  Group,
+  Input,
+  Stack,
+  TextInput,
+} from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -42,6 +49,9 @@ function Form({ category }: { category: CategoryWithSubs }) {
   // One added here has no id until it's saved.
   const [subcategories, setSubcategories] =
     useState<{ id?: string; name: string }[]>(saved);
+  const [askForSubcategory, setAskForSubcategory] = useState(
+    category.askForSubcategory,
+  );
 
   const goBack = () => navigate(-1);
   function go() {
@@ -76,6 +86,7 @@ function Form({ category }: { category: CategoryWithSubs }) {
       name,
       subcategories,
       deletedSubcategoryIds: deleted.map((s) => s.id),
+      askForSubcategory,
     });
   };
 
@@ -118,6 +129,13 @@ function Form({ category }: { category: CategoryWithSubs }) {
               </AddButton>
             </Stack>
           </Input.Wrapper>
+          {subcategories.length > 0 && (
+            <Checkbox
+              checked={askForSubcategory}
+              label="Ask before saving a transaction without a subcategory"
+              onChange={(e) => setAskForSubcategory(e.currentTarget.checked)}
+            />
+          )}
           <FormActions
             pending={save.isPending}
             submitLabel="Save"

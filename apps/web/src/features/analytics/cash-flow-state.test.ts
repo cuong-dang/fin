@@ -22,16 +22,30 @@ const categories: CategoryWithSubs[] = [
     id: "food",
     kind: "expense",
     name: "Food",
+    askForSubcategory: true,
     subcategories: [{ id: "lunch", name: "Lunch" }],
   },
-  { id: "rent", kind: "expense", name: "Rent", subcategories: [] },
+  {
+    id: "rent",
+    kind: "expense",
+    name: "Rent",
+    askForSubcategory: true,
+    subcategories: [],
+  },
   {
     id: "salary",
     kind: "income",
     name: "Salary",
+    askForSubcategory: true,
     subcategories: [{ id: "bonus", name: "Bonus" }],
   },
-  { id: "gifts", kind: "income", name: "Gifts", subcategories: [] },
+  {
+    id: "gifts",
+    kind: "income",
+    name: "Gifts",
+    askForSubcategory: true,
+    subcategories: [],
+  },
 ];
 
 describe("interpretItem", () => {

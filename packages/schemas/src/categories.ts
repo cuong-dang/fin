@@ -41,6 +41,7 @@ export const updateCategoryBody = z
       .array(z.object({ id: z.uuid().optional(), name: categoryName }).strict())
       .optional(),
     deletedSubcategoryIds: z.array(z.uuid()).optional(),
+    askForSubcategory: z.boolean().optional(),
   })
   .strict();
 export type UpdateCategoryBody = z.infer<typeof updateCategoryBody>;
@@ -57,5 +58,8 @@ export type CategoryWithSubs = {
   id: string;
   kind: CategoryKind;
   name: string;
+  /** Ask before saving a transaction line here without a subcategory.
+   *  Only matters while the category has some. */
+  askForSubcategory: boolean;
   subcategories: Array<{ id: string; name: string }>;
 };

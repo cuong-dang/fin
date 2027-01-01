@@ -114,6 +114,11 @@ regardless of viewer tz.
   bill's or loan's default ones too. Charts drill only into categories
   with subcategories, and there, as in their filters, lines with none
   go under "(No subcategory)" (`noSubcategory` in `@fin/schemas`).
+- The transaction form asks before saving a line with no subcategory in
+  a category that has some, unless the category's `ask_for_subcategory`
+  is off: `categoriesToAsk` in
+  [apps/web/src/features/transactions/categories-to-ask.ts]. Only the
+  form asks; the server takes the line either way.
 - Leg currency derives from the account. Line currency is stored per
   line but always matches the account today. A transfer carries one
   amount, so transfers between currencies are refused until it carries

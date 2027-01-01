@@ -31,6 +31,9 @@ import {
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
+import { categoriesToAsk } from "./categories-to-ask";
+import { NoSubcategoryDialog } from "./no-subcategory-dialog";
+
 type TxType = "income" | "expense" | "transfer" | "payment";
 
 const TYPE_OPTIONS: { value: TxType; label: string }[] = [
@@ -129,6 +132,11 @@ export function TransactionForm({
   const [paymentKind, setPaymentKind] = useState<PaymentKind>(
     defaults.paymentKind ?? "creditCard",
   );
+  // A save that waits for an answer about these categories.
+  const [asking, setAsking] = useState<{
+    body: TransactionBody;
+    categories: CategoryWithSubs[];
+  } | null>(null);
 
   // Active bills + the currently linked one (even if cancelled), so editing
   // a payment that points at a since-cancelled bill still resolves.
@@ -318,6 +326,13 @@ export function TransactionForm({
     setLines((prev) => prev.filter((_, i) => i !== index));
   }
 
+  /** Saves `body`, asking first about lines with no subcategory. */
+  function submit(body: TransactionBody) {
+    const toAsk = categoriesToAsk(body.lines ?? [], defaults.lines, categories);
+    if (toAsk.length > 0) setAsking({ body, categories: toAsk });
+    else onSubmit(body);
+  }
+
   const handleSubmit: ComponentProps<"form">["onSubmit"] = (e) => {
     e.preventDefault();
     const commonBase = {
@@ -327,7 +342,7 @@ export function TransactionForm({
     };
 
     if (type === "transfer") {
-      onSubmit({
+      submit({
         type: "transfer",
         ...commonBase,
         amount: transferAmount,
@@ -339,7 +354,7 @@ export function TransactionForm({
 
     if (type === "payment") {
       if (paymentKind === "creditCard" || paymentKind === "setAside") {
-        onSubmit({
+        submit({
           type: "transfer",
           ...commonBase,
           amount: transferAmount,
@@ -349,7 +364,7 @@ export function TransactionForm({
         return;
       }
       if (paymentKind === "loan") {
-        onSubmit({
+        submit({
           type: "transfer",
           ...commonBase,
           amount: transferAmount,
@@ -359,7 +374,7 @@ export function TransactionForm({
         });
         return;
       }
-      onSubmit({
+      submit({
         type: "expense",
         ...commonBase,
         accountId,
@@ -369,7 +384,7 @@ export function TransactionForm({
       return;
     }
 
-    onSubmit({
+    submit({
       type,
       ...commonBase,
       accountId,
@@ -575,6 +590,16 @@ export function TransactionForm({
           </>
         )}
       </Stack>
+      {asking && (
+        <NoSubcategoryDialog
+          categories={asking.categories}
+          onCancel={() => setAsking(null)}
+          onSave={() => {
+            setAsking(null);
+            onSubmit(asking.body);
+          }}
+        />
+      )}
     </form>
   );
 }

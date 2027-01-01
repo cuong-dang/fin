@@ -50,6 +50,13 @@
       "when": 1797725953802,
       "tag": "0006_set_aside_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798822908229,
+      "tag": "0007_ask_for_subcategory",
+      "breakpoints": true
     }
   ]
 }

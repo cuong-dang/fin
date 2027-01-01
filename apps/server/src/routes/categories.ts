@@ -38,6 +38,7 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
         id: schema.categories.id,
         kind: schema.categories.kind,
         name: schema.categories.name,
+        askForSubcategory: schema.categories.askForSubcategory,
       })
       .from(schema.categories)
       .where(
@@ -76,9 +77,7 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
         : [];
     const subsByCategory = groupBy(subRows, (s) => s.categoryId);
     return catRows.map((c) => ({
-      id: c.id,
-      kind: c.kind,
-      name: c.name,
+      ...c,
       subcategories: (subsByCategory.get(c.id) ?? []).map((s) => ({
         id: s.id,
         name: s.name,
@@ -99,6 +98,7 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
         id: schema.categories.id,
         kind: schema.categories.kind,
         name: schema.categories.name,
+        askForSubcategory: schema.categories.askForSubcategory,
       });
     return reply.code(201).send({ ...row, subcategories: [] });
   });
@@ -117,7 +117,11 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
       const updatedAt = new Date();
       await tx
         .update(schema.categories)
-        .set({ name: body.name, updatedAt })
+        .set({
+          name: body.name,
+          askForSubcategory: body.askForSubcategory,
+          updatedAt,
+        })
         .where(eq(schema.categories.id, id));
 
       const ownLive = and(

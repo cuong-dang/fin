@@ -90,6 +90,7 @@ describe("GET /api/categories", () => {
         id: food,
         kind: "expense",
         name: "Food",
+        askForSubcategory: true,
         subcategories: [{ id: lunch, name: "Lunch" }],
       },
     ];
@@ -101,6 +102,7 @@ describe("GET /api/categories", () => {
         id: food,
         kind: "expense",
         name: "Food",
+        askForSubcategory: true,
         subcategories: [
           { id: lunch, name: "Lunch" },
           { id: snacks, name: "Snacks" },
@@ -110,6 +112,7 @@ describe("GET /api/categories", () => {
         id: travel,
         kind: "expense",
         name: "Travel",
+        askForSubcategory: true,
         subcategories: [{ id: flights, name: "Flights" }],
       },
     ]);
@@ -202,6 +205,7 @@ describe("PATCH /api/categories/:id", () => {
       name: "Eating",
       subcategories: [{ id: lunch, name: "Brunch" }, { name: "Snacks" }],
       deletedSubcategoryIds: [snacks],
+      askForSubcategory: false,
     });
     assert.equal(res.statusCode, 204, res.body);
 
@@ -212,6 +216,7 @@ describe("PATCH /api/categories/:id", () => {
       id: food,
       kind: "expense",
       name: "Eating",
+      askForSubcategory: false,
       subcategories: [
         { id: lunch, name: "Brunch" },
         { id: candy, name: "Candy" },
@@ -222,8 +227,30 @@ describe("PATCH /api/categories/:id", () => {
       id: travel,
       kind: "expense",
       name: "Travel",
+      askForSubcategory: true,
       subcategories: [{ id: flights, name: "Flights" }],
     });
+  });
+
+  it("turns asking for a subcategory off and on, alone", async () => {
+    const { food, patch, list } = await seedWorld();
+    const before = await list();
+    assert.ok(
+      before.every((c) => c.askForSubcategory),
+      "on by default",
+    );
+
+    const off = await patch(food, { askForSubcategory: false });
+    assert.equal(off.statusCode, 204, off.body);
+    assert.deepEqual(
+      await list(),
+      before.map((c) =>
+        c.id === food ? { ...c, askForSubcategory: false } : c,
+      ),
+    );
+
+    await patch(food, { askForSubcategory: true });
+    assert.deepEqual(await list(), before);
   });
 
   it("saves nothing if it can't save everything", async () => {
@@ -242,6 +269,7 @@ describe("PATCH /api/categories/:id", () => {
 
     const taken = await patch(food, {
       name: "Eating",
+      askForSubcategory: true,
       subcategories: [{ id: lunch, name: "Snacks" }],
     });
     assert.equal(taken.statusCode, 409, taken.body);

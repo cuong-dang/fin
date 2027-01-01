@@ -21,13 +21,26 @@ const CATEGORIES: CategoryWithSubs[] = [
     id: "food",
     kind: "expense",
     name: "Food",
+    askForSubcategory: true,
     subcategories: [
       { id: "groceries", name: "Groceries" },
       { id: "dining", name: "Dining" },
     ],
   },
-  { id: "rent", kind: "expense", name: "Rent", subcategories: [] },
-  { id: "salary", kind: "income", name: "Salary", subcategories: [] },
+  {
+    id: "rent",
+    kind: "expense",
+    name: "Rent",
+    askForSubcategory: true,
+    subcategories: [],
+  },
+  {
+    id: "salary",
+    kind: "income",
+    name: "Salary",
+    askForSubcategory: true,
+    subcategories: [],
+  },
 ];
 
 const out = filterTree("out", CATEGORIES);

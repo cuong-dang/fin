@@ -238,6 +238,9 @@ export const categories = pgTable(
       .references(() => workspaces.id, { onDelete: "cascade" }),
     kind: categoryKindEnum("kind").notNull(),
     name: text("name").notNull(),
+    // Ask before saving a transaction line here without a subcategory.
+    // Only matters while the category has some.
+    askForSubcategory: boolean("ask_for_subcategory").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
