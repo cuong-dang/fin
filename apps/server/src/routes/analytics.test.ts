@@ -268,15 +268,15 @@ describe("category & tag chart with deleted categories", () => {
   it("shows a deleted category and subcategory, and drills into both", async () => {
     const w = await seedWorld();
     // The subcategory first: deleting one needs a live category.
-    for (const url of [
-      `/api/subcategories/${w.lunch}`,
-      `/api/categories/${w.food}`,
+    const url = `/api/categories/${w.food}`;
+    for (const request of [
+      {
+        method: "PATCH" as const,
+        payload: { deletedSubcategoryIds: [w.lunch] },
+      },
+      { method: "DELETE" as const },
     ]) {
-      const res = await app.inject({
-        method: "DELETE",
-        url,
-        headers: w.headers,
-      });
+      const res = await app.inject({ ...request, url, headers: w.headers });
       assert.equal(res.statusCode, 204, res.body);
     }
 

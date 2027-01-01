@@ -1,11 +1,9 @@
 import {
   type CategoryWithSubs,
   createCategoryBody,
-  createSubcategoryBody,
   idParam,
   listCategoriesQuery,
   updateCategoryBody,
-  updateSubcategoryBody,
 } from "@fin/schemas";
 import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
@@ -13,8 +11,9 @@ import type { FastifyPluginAsync } from "fastify";
 
 import { schema } from "../db/index.js";
 import { db } from "../db/index.js";
-import { findOwned, findOwnedParent } from "../lib/authz.js";
+import { findOwned } from "../lib/authz.js";
 import { groupBy } from "../lib/collections.js";
+import { HttpError } from "../lib/http-error.js";
 
 export const categoryRoutes: FastifyPluginAsync = async (app) => {
   app.addHook("preHandler", app.authenticate);
@@ -114,10 +113,44 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
     );
     if (!existing) return reply.code(404).send({ error: "Not found" });
 
-    await db
-      .update(schema.categories)
-      .set({ name: body.name, updatedAt: new Date() })
-      .where(eq(schema.categories.id, id));
+    await db.transaction(async (tx) => {
+      const updatedAt = new Date();
+      await tx
+        .update(schema.categories)
+        .set({ name: body.name, updatedAt })
+        .where(eq(schema.categories.id, id));
+
+      const ownLive = and(
+        eq(schema.subcategories.categoryId, id),
+        isNull(schema.subcategories.deletedAt),
+      );
+      // Soft-delete, and first: the others may take these ones' names.
+      await tx
+        .update(schema.subcategories)
+        .set({ deletedAt: updatedAt, updatedAt })
+        .where(
+          and(
+            ownLive,
+            inArray(schema.subcategories.id, body.deletedSubcategoryIds ?? []),
+          ),
+        );
+      for (const sub of body.subcategories ?? []) {
+        if (!sub.id) {
+          await tx
+            .insert(schema.subcategories)
+            .values({ categoryId: id, name: sub.name });
+          continue;
+        }
+        const renamed = await tx
+          .update(schema.subcategories)
+          .set({ name: sub.name, updatedAt })
+          .where(and(ownLive, eq(schema.subcategories.id, sub.id)))
+          .returning({ id: schema.subcategories.id });
+        if (renamed.length === 0) {
+          throw new HttpError(400, "Subcategory not found");
+        }
+      }
+    });
     return reply.code(204).send();
   });
 
@@ -135,76 +168,6 @@ export const categoryRoutes: FastifyPluginAsync = async (app) => {
       .update(schema.categories)
       .set({ deletedAt: new Date(), updatedAt: new Date() })
       .where(eq(schema.categories.id, id));
-    return reply.code(204).send();
-  });
-
-  // ─── Subcategories (nested under a category) ────────────────────────────
-
-  app.post("/:id/subcategories", async (req, reply) => {
-    const { id: categoryId } = idParam.parse(req.params);
-    const body = createSubcategoryBody.parse(req.body);
-    const parent = await findOwned(
-      schema.categories,
-      categoryId,
-      req.auth.workspaceId,
-    );
-    if (!parent) return reply.code(404).send({ error: "Category not found" });
-
-    const [row] = await db
-      .insert(schema.subcategories)
-      .values({ categoryId, name: body.name })
-      .returning({
-        id: schema.subcategories.id,
-        name: schema.subcategories.name,
-      });
-    return reply.code(201).send(row);
-  });
-};
-
-/**
- * Subcategory-only routes mounted at /api/subcategories. Separate plugin so
- * they don't need a parent category in the path for update/delete.
- */
-export const subcategoryRoutes: FastifyPluginAsync = async (app) => {
-  app.addHook("preHandler", app.authenticate);
-
-  app.patch("/:id", async (req, reply) => {
-    const { id } = idParam.parse(req.params);
-    const body = updateSubcategoryBody.parse(req.body);
-    const existing = await findOwnedParent(
-      schema.subcategories,
-      schema.categories,
-      schema.subcategories.categoryId,
-      schema.categories.id,
-      id,
-      req.auth.workspaceId,
-    );
-    if (!existing) return reply.code(404).send({ error: "Not found" });
-
-    await db
-      .update(schema.subcategories)
-      .set({ name: body.name, updatedAt: new Date() })
-      .where(eq(schema.subcategories.id, id));
-    return reply.code(204).send();
-  });
-
-  app.delete("/:id", async (req, reply) => {
-    const { id } = idParam.parse(req.params);
-    const existing = await findOwnedParent(
-      schema.subcategories,
-      schema.categories,
-      schema.subcategories.categoryId,
-      schema.categories.id,
-      id,
-      req.auth.workspaceId,
-    );
-    if (!existing) return reply.code(404).send({ error: "Not found" });
-
-    // Soft-delete
-    await db
-      .update(schema.subcategories)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(eq(schema.subcategories.id, id));
     return reply.code(204).send();
   });
 };

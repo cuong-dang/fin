@@ -266,9 +266,7 @@ POST             /api/transactions/:id/process
 POST             /api/transactions/reorder      (single-mover same-day or cross-day)
 
 GET|POST         /api/categories
-PATCH|DELETE     /api/categories/:id
-POST             /api/categories/:id/subcategories
-PATCH|DELETE     /api/subcategories/:id
+PATCH|DELETE     /api/categories/:id            (PATCH saves its subcategories too)
 
 GET|POST         /api/tags                      (?kind= to filter)
 PATCH|DELETE     /api/tags/:id

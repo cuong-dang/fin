@@ -1,3 +1,4 @@
+import { AddButton } from "@/components/add-button";
 import { CreateNameModal } from "@/components/create-name-modal";
 import { Figure } from "@/components/figure";
 import { MoneyField } from "@/components/money-field";
@@ -8,7 +9,6 @@ import { MEDIUM_WEIGHT } from "@/theme";
 import type { CategoryWithSubs, TransactionLineBody } from "@fin/schemas";
 import {
   ActionIcon,
-  Button,
   Card,
   Chip,
   CloseButton,
@@ -85,7 +85,7 @@ export function SingleLineEditor({
         value={line.tagNames!}
         onChange={(v) => onUpdate({ tagNames: v })}
       />
-      <AddLineButton onClick={onSplit} />
+      <AddButton onClick={onSplit}>Add line</AddButton>
     </Stack>
   );
 }
@@ -174,7 +174,7 @@ export function MultiLineEditor({
           </Stack>
         </Card>
       ))}
-      <AddLineButton onClick={onAdd} />
+      <AddButton onClick={onAdd}>Add line</AddButton>
       {!amountOptional && (
         <Card>
           <Group justify="space-between">
@@ -184,22 +184,6 @@ export function MultiLineEditor({
         </Card>
       )}
     </Stack>
-  );
-}
-
-/** Both editors' "Add line", under their last line. */
-function AddLineButton({ onClick }: { onClick: () => void }) {
-  return (
-    <Button
-      leftSection={<Plus />}
-      variant="subtle"
-      // A Stack stretches its children, which would make this a
-      // full-width button.
-      w="fit-content"
-      onClick={onClick}
-    >
-      Add line
-    </Button>
   );
 }
 

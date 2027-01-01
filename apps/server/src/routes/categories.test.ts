@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 
-import type { CategoryWithSubs } from "@fin/schemas";
+import type { CategoryWithSubs, UpdateCategoryBody } from "@fin/schemas";
 
 import {
   seedAccount,
@@ -60,13 +60,19 @@ describe("GET /api/categories", () => {
     }
     // Snacks and Candy, then Travel and Gifts. Deleting a category
     // leaves its subcategories as they were.
-    for (const url of [
-      `/api/subcategories/${snacks}`,
-      `/api/subcategories/${candy}`,
-      `/api/categories/${travel}`,
-      `/api/categories/${gifts}`,
-    ]) {
-      const res = await app.inject({ method: "DELETE", url, headers });
+    const saved = await app.inject({
+      method: "PATCH",
+      url: `/api/categories/${food}`,
+      headers,
+      payload: { deletedSubcategoryIds: [snacks, candy] },
+    });
+    assert.equal(saved.statusCode, 204, saved.body);
+    for (const id of [travel, gifts]) {
+      const res = await app.inject({
+        method: "DELETE",
+        url: `/api/categories/${id}`,
+        headers,
+      });
       assert.equal(res.statusCode, 204, res.body);
     }
 
@@ -110,7 +116,7 @@ describe("GET /api/categories", () => {
   });
 });
 
-describe("a category's subcategories", () => {
+describe("PATCH /api/categories/:id", () => {
   let app: TestApp;
   before(async () => {
     app = await buildTestApp();
@@ -118,49 +124,131 @@ describe("a category's subcategories", () => {
   after(() => app.close());
   beforeEach(truncateAll);
 
-  it("come and go while transactions use the category", async () => {
+  /** Food, with Lunch and Snacks, and Travel, with Flights. */
+  async function seedWorld() {
     const ids = await seedWorkspaceAndUser();
     const headers = authHeaders(app, ids);
     const food = await seedCategory(ids.workspaceId, "Food", "expense");
+    const travel = await seedCategory(ids.workspaceId, "Travel", "expense");
+    return {
+      ids,
+      food,
+      travel,
+      lunch: await seedSubcategory(food, "Lunch"),
+      snacks: await seedSubcategory(food, "Snacks"),
+      flights: await seedSubcategory(travel, "Flights"),
+      patch: (id: string, payload: UpdateCategoryBody) =>
+        app.inject({
+          method: "PATCH",
+          url: `/api/categories/${id}`,
+          headers,
+          payload,
+        }),
+      list: async () => {
+        const res = await app.inject({
+          method: "GET",
+          url: "/api/categories",
+          headers,
+        });
+        return res.json<CategoryWithSubs[]>();
+      },
+    };
+  }
+
+  it("adds and deletes subcategories while transactions use the category", async () => {
+    const { ids, food, lunch, snacks, patch, list } = await seedWorld();
     const checking = await seedAccount({
       workspaceId: ids.workspaceId,
       accountGroupId: await seedAccountGroup(ids.workspaceId),
       name: "Checking",
       type: "checking_savings",
     });
-    await seedTransaction({
-      ...ids,
-      date: "2026-03-10",
-      type: "expense",
-      legs: [{ accountId: checking, amount: -usd(5) }],
-      lines: [{ categoryId: food, amount: usd(5) }],
-    });
-    const subcategories = async () => {
-      const res = await app.inject({
-        method: "GET",
-        url: "/api/categories",
-        headers,
+    for (const line of [
+      { categoryId: food, amount: usd(5) },
+      { categoryId: food, subcategoryId: lunch, amount: usd(5) },
+    ]) {
+      await seedTransaction({
+        ...ids,
+        date: "2026-03-10",
+        type: "expense",
+        legs: [{ accountId: checking, amount: -usd(5) }],
+        lines: [line],
       });
-      return res.json<CategoryWithSubs[]>()[0]?.subcategories;
-    };
+    }
+    const subcategoryNames = async () =>
+      (await list())
+        .find((c) => c.id === food)
+        ?.subcategories.map((s) => s.name);
 
-    // Its first, then its last.
-    const added = await app.inject({
-      method: "POST",
-      url: `/api/categories/${food}/subcategories`,
-      headers,
-      payload: { name: "Lunch" },
+    // Down to none, then back to one.
+    const emptied = await patch(food, {
+      deletedSubcategoryIds: [lunch, snacks],
     });
-    assert.equal(added.statusCode, 201, added.body);
-    const lunch = added.json<{ id: string; name: string }>();
-    assert.deepEqual(await subcategories(), [{ id: lunch.id, name: "Lunch" }]);
+    assert.equal(emptied.statusCode, 204, emptied.body);
+    assert.deepEqual(await subcategoryNames(), []);
 
-    const removed = await app.inject({
-      method: "DELETE",
-      url: `/api/subcategories/${lunch.id}`,
-      headers,
+    const added = await patch(food, { subcategories: [{ name: "Dinner" }] });
+    assert.equal(added.statusCode, 204, added.body);
+    assert.deepEqual(await subcategoryNames(), ["Dinner"]);
+  });
+
+  it("saves everything it's sent together, and leaves the rest as it was", async () => {
+    const { food, travel, lunch, snacks, flights, patch, list } =
+      await seedWorld();
+    const candy = await seedSubcategory(food, "Candy");
+
+    // The new Snacks takes the deleted one's name. Candy isn't listed.
+    const res = await patch(food, {
+      name: "Eating",
+      subcategories: [{ id: lunch, name: "Brunch" }, { name: "Snacks" }],
+      deletedSubcategoryIds: [snacks],
     });
-    assert.equal(removed.statusCode, 204, removed.body);
-    assert.deepEqual(await subcategories(), []);
+    assert.equal(res.statusCode, 204, res.body);
+
+    const [eating, unchanged] = await list();
+    const newSnacks = eating?.subcategories.find((s) => s.name === "Snacks");
+    assert.notEqual(newSnacks?.id, snacks);
+    assert.deepEqual(eating, {
+      id: food,
+      kind: "expense",
+      name: "Eating",
+      subcategories: [
+        { id: lunch, name: "Brunch" },
+        { id: candy, name: "Candy" },
+        { id: newSnacks?.id, name: "Snacks" },
+      ],
+    });
+    assert.deepEqual(unchanged, {
+      id: travel,
+      kind: "expense",
+      name: "Travel",
+      subcategories: [{ id: flights, name: "Flights" }],
+    });
+  });
+
+  it("saves nothing if it can't save everything", async () => {
+    const { food, travel, lunch, snacks, flights, patch, list } =
+      await seedWorld();
+    const before = await list();
+
+    // Another category's subcategory, then a name that's taken.
+    const notFood = await patch(food, {
+      name: "Eating",
+      deletedSubcategoryIds: [snacks],
+      subcategories: [{ name: "Dinner" }, { id: flights, name: "Trains" }],
+    });
+    assert.equal(notFood.statusCode, 400, notFood.body);
+    assert.deepEqual(notFood.json(), { error: "Subcategory not found" });
+
+    const taken = await patch(food, {
+      name: "Eating",
+      subcategories: [{ id: lunch, name: "Snacks" }],
+    });
+    assert.equal(taken.statusCode, 409, taken.body);
+    assert.deepEqual(await list(), before);
+
+    // Nor does it delete another category's.
+    await patch(travel, { deletedSubcategoryIds: [lunch] });
+    assert.deepEqual(await list(), before);
   });
 });
