@@ -201,8 +201,8 @@ export function stateToQuery(
  * Given the current state and a server-returned ChartItem, return the
  * DrillSegment that "drilling into" that item would produce, or null
  * if the item isn't drillable: already at a leaf, or, where the drill
- * goes by category, not one of `categories` with subcategories
- * (`canDrillInto`), such as a made-up row.
+ * goes by category, then subcategory, not one of those in `categories`
+ * to drill into (`canDrillInto`), such as a made-up row.
  */
 export function interpretItem(
   state: ChartState,
@@ -212,15 +212,15 @@ export function interpretItem(
   if (isLeaf(state)) return null;
 
   const { direction, drill } = state;
-  const category = (): DrillSegment | null =>
+  const into = (kind: "category" | "subcategory"): DrillSegment | null =>
     canDrillInto(categories, item.id)
-      ? { kind: "category", id: item.id, label: item.name }
+      ? { kind, id: item.id, label: item.name }
       : null;
 
   if (direction === "in") {
-    if (drill.length === 0) return category();
+    if (drill.length === 0) return into("category");
     if (drill.length === 1 && drill[0]?.kind === "category") {
-      return { kind: "subcategory", id: item.id, label: item.name };
+      return into("subcategory");
     }
     return null;
   }
@@ -233,9 +233,9 @@ export function interpretItem(
     if (bucket?.kind !== "bucket") return null;
 
     if (bucket.id === "expense") {
-      if (drill.length === 1) return category();
+      if (drill.length === 1) return into("category");
       if (drill.length === 2 && drill[1]?.kind === "category") {
-        return { kind: "subcategory", id: item.id, label: item.name };
+        return into("subcategory");
       }
       return null;
     }

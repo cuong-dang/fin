@@ -37,6 +37,7 @@ import {
   type Granularity,
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
+  NO_SUBCATEGORY,
   OUT_STACKS,
   SET_ASIDES,
   UNTAGGED,
@@ -135,9 +136,8 @@ function currencyDecimals(currency: string): number {
 
 type Row = {
   period: string;
-  // Null only if a query is wrong, or a line in a category with
-  // subcategories has none (see `resolveCategory`): money with no
-  // category gets a made-up item. `shapeResponse` checks.
+  // Null only if a query is wrong: money with no category or
+  // subcategory gets a made-up item. `shapeResponse` checks.
   itemId: string | null;
   itemName: string | null;
   amountMinor: string;
@@ -252,6 +252,18 @@ function entryRow(key: keyof ChartItem): SQL<string> {
 }
 
 /**
+ * The row under its category an entry goes to, as an item: its
+ * subcategory, or for a line with none, the category's made-up row
+ * (`noSubcategory` in @fin/schemas). The name needs `subcategories`
+ * joined on the entry's subcategory.
+ */
+function entrySubrow(key: keyof ChartItem): SQL<string> {
+  return key === "id"
+    ? sql<string>`COALESCE(${entry.subcategoryId}::text, ${entry.categoryId}::text || ${NO_SUBCATEGORY.idSuffix})`
+    : sql<string>`COALESCE(${schema.subcategories.name}, ${NO_SUBCATEGORY.name})`;
+}
+
+/**
  * `entries`, a select of `lineEntry`'s columns or a union of selects
  * like it, through the chart filters (`chartFilters` in @fin/schemas),
  * for `.from()`. The filters read the entries' own columns, so they go
@@ -264,8 +276,9 @@ function filterEntries(
   const hidden = hiddenIds?.length ? hiddenIds : undefined;
   const filter = and(
     hidden && sql`${entryRow("id")} NOT IN ${hidden}`,
+    // A transfer's other side has no category, so no row under one.
     hidden &&
-      sql`(${entry.subcategoryId} IS NULL OR ${entry.subcategoryId}::text NOT IN ${hidden})`,
+      sql`(${entry.categoryId} IS NULL OR ${entrySubrow("id")} NOT IN ${hidden})`,
     tagFilter(tagIds),
   );
   const alias = sql.identifier(ENTRIES);
@@ -344,10 +357,10 @@ async function entriesByCategory(
 
 /**
  * The entries `where` picks in the drilled category (`ctx.categoryId`,
- * required, a category with subcategories, so each of its lines has
- * one), by subcategory. With `ctx.subcategoryId` set, that one
- * subcategory alone: a single series (or none, if no line in the
- * workspace has it).
+ * required), by the row under it each goes to (`entrySubrow`): its
+ * subcategory, or the made-up row for lines with none. With
+ * `ctx.subcategoryId` set, that one subcategory alone: a single series
+ * (or none, if no line in the workspace has it).
  */
 async function entriesBySubcategory(
   ctx: EntriesCtx,
@@ -360,8 +373,8 @@ async function entriesBySubcategory(
   return db
     .select({
       period: periodExpr,
-      itemId: entry.subcategoryId,
-      itemName: schema.subcategories.name,
+      itemId: entrySubrow("id"),
+      itemName: entrySubrow("name"),
       amountMinor: entriesTotal,
     })
     .from(entries)
@@ -376,7 +389,12 @@ async function entriesBySubcategory(
         subcategoryId ? eq(entry.subcategoryId, subcategoryId) : undefined,
       ),
     )
-    .groupBy(truncExpr, entry.subcategoryId, schema.subcategories.name)
+    .groupBy(
+      truncExpr,
+      entry.categoryId,
+      entry.subcategoryId,
+      schema.subcategories.name,
+    )
     .orderBy(truncExpr);
 }
 

@@ -3,6 +3,7 @@ import {
   type ChartItem,
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
+  noSubcategory,
   SET_ASIDES,
 } from "@fin/schemas";
 
@@ -16,10 +17,10 @@ export type FilterScope = "out" | "in" | "net" | "expense" | "income";
 
 /**
  * A node of a filter's tree, in the shape Mantine's `Tree` takes. A
- * row the chart can hide: a category, with its subcategories as
- * children, a subcategory, a made-up row or a tag. Or, with `group`, a
- * heading over rows, such as Net's Out and In, which hides nothing by
- * its own value.
+ * row the chart can hide: a category, with its subcategories and its
+ * (No subcategory) as children, a subcategory, a made-up row or a tag.
+ * Or, with `group`, a heading over rows, such as Net's Out and In,
+ * which hides nothing by its own value.
  */
 export type FilterNode = {
   value: string;
@@ -38,7 +39,10 @@ function categoryRows(
       value: c.id,
       label: c.name,
       ...(c.subcategories.length > 0 && {
-        children: c.subcategories.map((s) => ({ value: s.id, label: s.name })),
+        children: [
+          ...c.subcategories.map((s) => ({ value: s.id, label: s.name })),
+          madeUpRow(noSubcategory(c.id)),
+        ],
       }),
     }));
 }
@@ -132,10 +136,10 @@ export function checkedLeaves(
 
 /**
  * The hidden ids once the tree's checked leaves are `checked`: each
- * row left unchecked, except that a category with none of its
- * subcategories checked hides by its own id, which also takes any
- * subcategory it gets later. Hidden ids that aren't the tree's, such
- * as another view's, stay hidden.
+ * row left unchecked, except that a category with nothing under it
+ * checked hides by its own id, which also takes any subcategory it
+ * gets later. Hidden ids that aren't the tree's, such as another
+ * view's, stay hidden.
  */
 export function hiddenAfter(
   tree: readonly FilterNode[],

@@ -24,6 +24,7 @@ import {
   type CashFlowQuery,
   LOAN_DISBURSEMENTS,
   LOAN_PRINCIPAL,
+  noSubcategory,
   OUT_STACKS,
   SET_ASIDES,
   UNTAGGED,
@@ -1064,7 +1065,7 @@ describe("runCashFlow — refund handling (effective date + signed-negative)", (
 describe("runCashFlow — drill into one expense category (outExpensesByCategory)", () => {
   beforeEach(truncateAll);
 
-  it("returns subcategory series within the picked category, summed per period", async () => {
+  it("returns a series per subcategory and one for lines with none, summed per period", async () => {
     const { workspaceId, userId } = await seedWorkspaceAndUser();
     const groupId = await seedAccountGroup(workspaceId);
     const checking = await seedAccount({
@@ -1096,7 +1097,7 @@ describe("runCashFlow — drill into one expense category (outExpensesByCategory
       legs: [{ accountId: checking, amount: -usd(35) }],
       lines: [{ categoryId: groceries, subcategoryId: meat, amount: usd(35) }],
     });
-    // April: 1 Produce only.
+    // April: 1 Produce, and 1 with no subcategory.
     await seedTransaction({
       workspaceId,
       userId,
@@ -1106,6 +1107,14 @@ describe("runCashFlow — drill into one expense category (outExpensesByCategory
       lines: [
         { categoryId: groceries, subcategoryId: produce, amount: usd(15) },
       ],
+    });
+    await seedTransaction({
+      workspaceId,
+      userId,
+      date: "2026-04-20",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(8) }],
+      lines: [{ categoryId: groceries, amount: usd(8) }],
     });
 
     const res = await runCashFlow(
@@ -1119,12 +1128,16 @@ describe("runCashFlow — drill into one expense category (outExpensesByCategory
       workspaceId,
     );
 
-    const march = res.buckets.find((b) => b.period.startsWith("2026-03"))!;
-    const april = res.buckets.find((b) => b.period.startsWith("2026-04"))!;
-    assert.equal(march[produce], 20);
-    assert.equal(march[meat], 35);
-    assert.equal(april[produce], 15);
-    assert.equal(april[meat], undefined);
+    const none = noSubcategory(groceries);
+    assert.deepEqual(res.items, [
+      none,
+      { id: meat, name: "Meat" },
+      { id: produce, name: "Produce" },
+    ]);
+    assert.deepEqual(res.buckets, [
+      { period: "2026-03", [produce]: 20, [meat]: 35 },
+      { period: "2026-04", [produce]: 15, [none.id]: 8 },
+    ]);
   });
 });
 

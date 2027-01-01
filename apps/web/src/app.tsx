@@ -7,6 +7,7 @@ import { AppLayoutRoute } from "./routes/app-layout.js";
 import { AuthCallbackRoute } from "./routes/auth-callback.js";
 import { BillEditRoute } from "./routes/bill-edit.js";
 import { BillNewRoute } from "./routes/bill-new.js";
+import { CategoryEditRoute } from "./routes/category-edit.js";
 import { ChartsRoute } from "./routes/charts.js";
 import { NotFoundRoute } from "./routes/not-found.js";
 import { RequireAuth } from "./routes/require-auth.js";
@@ -17,6 +18,7 @@ import { SettingsBillsRoute } from "./routes/settings-bills.js";
 import { SettingsBudgetsRoute } from "./routes/settings-budgets.js";
 import { SettingsCategoriesRoute } from "./routes/settings-categories.js";
 import { SignInRoute } from "./routes/signin.js";
+import { TagEditRoute } from "./routes/tag-edit.js";
 import { TransactionEditRoute } from "./routes/transaction-edit.js";
 import { TransactionNewRoute } from "./routes/transaction-new.js";
 import { TransactionRefundRoute } from "./routes/transaction-refund.js";
@@ -62,6 +64,8 @@ export function App() {
           path="/transactions/:id/refund"
         />
         <Route element={<BillEditRoute />} path="/bills/:id/edit" />
+        <Route element={<CategoryEditRoute />} path="/categories/:id/edit" />
+        <Route element={<TagEditRoute />} path="/tags/:id/edit" />
       </Route>
       <Route element={<NotFoundRoute />} path="*" />
     </Routes>

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsx watch --env-file=../../.env.local src/index.ts",
+    "migrate": "tsx --env-file-if-exists=../../.env.local src/db/migrate.ts",
     "seed": "tsx --env-file=../../.env.local scripts/seed.ts",
     "start": "tsx src/index.ts",
     "test": "tsx --test --import ./src/test/setup.ts 'src/**/*.test.ts'",

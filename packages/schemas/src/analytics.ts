@@ -32,9 +32,10 @@ const queryArray = <T extends z.ZodTypeAny>(item: T) =>
 
 // ─── Made-up rows ─────────────────────────────────────────────────────────
 
-// The rows the charts make up for money with no real category or tag
-// to go under. Their names are in parentheses, so none reads as a real
-// one of the same name, such as a category called "Loan principal".
+// The rows the charts make up for money with no real category,
+// subcategory or tag to go under. Their names are in parentheses, so
+// none reads as a real one of the same name, such as a category called
+// "Loan principal".
 
 /** The tag filter's value for lines with no tags. Not a chart item. */
 export const UNTAGGED = { id: "__none__", name: "(Untagged)" } as const;
@@ -60,6 +61,23 @@ export const SET_ASIDES = {
   name: "(Set-aside)",
 } as const satisfies ChartItem;
 
+/**
+ * The lines with no subcategory, in a category that has some. Each
+ * category has its own row (`noSubcategory`), so the filter can hide
+ * one's without the others'.
+ */
+export const NO_SUBCATEGORY = {
+  /** A row's id is its category's, then this. */
+  idSuffix: ":none",
+  name: "(No subcategory)",
+} as const;
+
+/** The category's `NO_SUBCATEGORY` row. */
+export const noSubcategory = (categoryId: string): ChartItem => ({
+  id: `${categoryId}${NO_SUBCATEGORY.idSuffix}`,
+  name: NO_SUBCATEGORY.name,
+});
+
 // ─── Chart filters ────────────────────────────────────────────────────────
 
 /**
@@ -67,10 +85,11 @@ export const SET_ASIDES = {
  * They apply at every drill level.
  *
  * - `hiddenIds`: the rows of the filter's tree left unchecked. A
- *   category's id takes out its lines, a subcategory's its own. On cash
- *   flow, so does a made-up row's (`LOAN_PRINCIPAL`,
- *   `LOAN_DISBURSEMENTS`, `SET_ASIDES`), for the transfers it stands
- *   for. An id the chart has no money under changes nothing.
+ *   category's id takes out its lines, a subcategory's its own, and a
+ *   `noSubcategory` row's the category's lines with none. On cash flow,
+ *   the other made-up rows' (`LOAN_PRINCIPAL`, `LOAN_DISBURSEMENTS`,
+ *   `SET_ASIDES`) take out the transfers they stand for. An id the
+ *   chart has no money under changes nothing.
  * - `tagIds`: the lines to keep, by tag. Omitted keeps every line; a
  *   list keeps the lines with any of its tags, and with `UNTAGGED.id`
  *   the lines with none. An empty list keeps nothing. A transfer to or
@@ -80,6 +99,7 @@ const chartFilters = z.object({
   hiddenIds: queryArray(
     z.union([
       z.uuid(),
+      z.templateLiteral([z.uuid(), NO_SUBCATEGORY.idSuffix]),
       z.enum([LOAN_PRINCIPAL.id, LOAN_DISBURSEMENTS.id, SET_ASIDES.id]),
     ]),
   ).optional(),
@@ -216,7 +236,7 @@ export type CategoryChartDirection = z.infer<typeof categoryChartDirection>;
  * Drill levels mirror cash-flow's category branch:
  *   - top              → stacked by category (of the chosen kind).
  *   - `categoryId` set → drilled into one category with
- *     subcategories, stacked by them: each of its lines has one.
+ *     subcategories, stacked by them, plus its `noSubcategory` row.
  *   - `subcategoryId` set (along with `categoryId`) → leaf: a single
  *     series for that one subcategory.
  *

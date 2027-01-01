@@ -15,7 +15,6 @@ import type {
   CreateBillBody,
   CreateBudgetBody,
   CreateCategoryBody,
-  CreateSubcategoryBody,
   CreateTagBody,
   EnrichedTransaction,
   Me,
@@ -31,7 +30,6 @@ import type {
   UpdateBillBody,
   UpdateBudgetBody,
   UpdateCategoryBody,
-  UpdateSubcategoryBody,
   UpdateTagBody,
 } from "@fin/schemas";
 
@@ -118,7 +116,7 @@ export const reorderTransactions = (body: ReorderTransactionsBody) =>
 export const deleteTransaction = (id: string) =>
   api<void>(`/api/transactions/${id}`, { method: "DELETE" });
 
-// ─── Categories / subcategories / tags ────────────────────────────────────
+// ─── Categories / tags ────────────────────────────────────────────────────
 
 export const listCategories = () => api<CategoryWithSubs[]>("/api/categories");
 
@@ -135,21 +133,6 @@ export const updateCategory = (id: string, body: UpdateCategoryBody) =>
 
 export const deleteCategory = (id: string) =>
   api<void>(`/api/categories/${id}`, { method: "DELETE" });
-
-export const createSubcategory = (
-  categoryId: string,
-  body: CreateSubcategoryBody,
-) =>
-  api<{ id: string; name: string }>(
-    `/api/categories/${categoryId}/subcategories`,
-    { method: "POST", json: body },
-  );
-
-export const updateSubcategory = (id: string, body: UpdateSubcategoryBody) =>
-  api<void>(`/api/subcategories/${id}`, { method: "PATCH", json: body });
-
-export const deleteSubcategory = (id: string) =>
-  api<void>(`/api/subcategories/${id}`, { method: "DELETE" });
 
 export const listTags = (kind?: "expense" | "income") => {
   const qs = kind ? `?kind=${kind}` : "";

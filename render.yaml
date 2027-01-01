@@ -1,6 +1,6 @@
 # Render Blueprint — two services:
-#   1. fin-api   — Fastify on a free Web Service (cold-starts after 15
-#                  min idle)
+#   1. fin-api   — Fastify on a Starter Web Service, the cheapest paid
+#                  one. Free ones can't run a pre-deploy command.
 #   2. fin-web   — Vite SPA on a free Static Site (no spin-down)
 #
 # After the first deploy, three values need to be set by hand:
@@ -14,13 +14,16 @@ services:
   - type: web
     name: fin-api
     runtime: node
-    plan: free
+    plan: starter
     # We run with `tsx` in prod (same loader as dev) so the
     # workspace-internal @fin/schemas package — which ships TS via its
     # `exports` field — Just Works without a separate compile step. The
     # typecheck pass during build catches TS errors before they hit
     # runtime.
     buildCommand: pnpm install --frozen-lockfile && pnpm typecheck
+    # Migrates the database after the build, while the old version still
+    # serves. If that fails, so does the deploy, and the old one stays.
+    preDeployCommand: pnpm db:migrate
     startCommand: pnpm --filter @fin/server start
     healthCheckPath: /health
     envVars:

@@ -17,34 +17,34 @@ export const categoryResolverInput = z.object({
 });
 export type CategoryResolverInput = z.infer<typeof categoryResolverInput>;
 
+const categoryName = z.string().trim().min(1).max(100);
+
 export const createCategoryBody = z
   .object({
     kind: categoryKind,
-    name: z.string().trim().min(1).max(100),
+    name: categoryName,
   })
   .strict();
 export type CreateCategoryBody = z.infer<typeof createCategoryBody>;
 
+/**
+ * A category save: what it leaves out stays as it is. That goes for a
+ * subcategory in neither list too, so saving a form can't delete one
+ * that was added elsewhere while the form was open.
+ */
 export const updateCategoryBody = z
   .object({
-    name: z.string().trim().min(1).max(100),
+    name: categoryName.optional(),
+    /** Renamed if it has an `id`, which must be one of the category's
+     *  (400 otherwise), or else added. */
+    subcategories: z
+      .array(z.object({ id: z.uuid().optional(), name: categoryName }).strict())
+      .optional(),
+    deletedSubcategoryIds: z.array(z.uuid()).optional(),
+    askForSubcategory: z.boolean().optional(),
   })
   .strict();
 export type UpdateCategoryBody = z.infer<typeof updateCategoryBody>;
-
-export const createSubcategoryBody = z
-  .object({
-    name: z.string().trim().min(1).max(100),
-  })
-  .strict();
-export type CreateSubcategoryBody = z.infer<typeof createSubcategoryBody>;
-
-export const updateSubcategoryBody = z
-  .object({
-    name: z.string().trim().min(1).max(100),
-  })
-  .strict();
-export type UpdateSubcategoryBody = z.infer<typeof updateSubcategoryBody>;
 
 export const listCategoriesQuery = z.object({
   // Also list the soft-deleted categories and subcategories that
@@ -58,5 +58,8 @@ export type CategoryWithSubs = {
   id: string;
   kind: CategoryKind;
   name: string;
+  /** Ask before saving a transaction line here without a subcategory.
+   *  Only matters while the category has some. */
+  askForSubcategory: boolean;
   subcategories: Array<{ id: string; name: string }>;
 };

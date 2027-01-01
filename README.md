@@ -207,12 +207,11 @@ workspaces, and memberships are preserved.
 
 ## Deploy
 
-Free-tier [Render](https://render.com) Blueprint at the repo root
+A [Render](https://render.com) Blueprint at the repo root
 ([render.yaml](render.yaml)) defines two services that point at this
 repo:
 
-- **fin-api** — Fastify on a free Web Service (cold-starts after ~15
-  min idle).
+- **fin-api** — Fastify on a Starter Web Service, the cheapest paid one.
 - **fin-web** — Vite SPA on a free Static Site (no spin-down).
 
 One-time wiring after the first deploy:
@@ -227,10 +226,14 @@ One-time wiring after the first deploy:
    redirect URIs in Google Cloud Console for your OAuth client.
 
 Database stays wherever you already host Postgres (e.g.
-[Neon](https://neon.tech)); point `DATABASE_URL` on fin-api at it.
-Render doesn't run migrations, so apply new ones yourself when you
-deploy them: `DATABASE_URL=<production url> pnpm db:migrate` (an
-exported `DATABASE_URL` wins over `.env.local`).
+[Neon](https://neon.tech)); point `DATABASE_URL` on fin-api at it. Each
+deploy applies new migrations before it goes live. If one fails, so does
+the deploy, and the running version stays up.
+
+Render only does that on paid plans. To run fin-api on a free one, set
+`plan: free`, remove `preDeployCommand`, and apply new migrations
+yourself: `DATABASE_URL=<production url> pnpm db:migrate` (an exported
+`DATABASE_URL` wins over `.env.local`).
 
 ## API shape
 
@@ -266,9 +269,7 @@ POST             /api/transactions/:id/process
 POST             /api/transactions/reorder      (single-mover same-day or cross-day)
 
 GET|POST         /api/categories
-PATCH|DELETE     /api/categories/:id
-POST             /api/categories/:id/subcategories
-PATCH|DELETE     /api/subcategories/:id
+PATCH|DELETE     /api/categories/:id            (PATCH saves its subcategories too)
 
 GET|POST         /api/tags                      (?kind= to filter)
 PATCH|DELETE     /api/tags/:id

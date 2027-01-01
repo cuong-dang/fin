@@ -10,18 +10,7 @@
  * doesn't leak Docker resources.
  */
 
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import postgres from "postgres";
-
-const here = dirname(fileURLToPath(import.meta.url));
-// Repo-root `drizzle/` holds the generated migrations. From this file
-// (`apps/server/src/test/setup.ts`) that's four levels up.
-const migrationsFolder = join(here, "..", "..", "..", "..", "drizzle");
 
 const container = await new PostgreSqlContainer("postgres:18-alpine")
   .withDatabase("fin_test")
@@ -36,14 +25,8 @@ process.env.AUTH_SECRET = "test-secret";
 process.env.AUTH_GOOGLE_ID = "test-google-id";
 process.env.AUTH_GOOGLE_SECRET = "test-google-secret";
 
-// One-shot migration run with a dedicated client so it doesn't pin the
-// app's pool while migrations execute.
-{
-  const client = postgres(process.env.DATABASE_URL, { max: 1 });
-  const db = drizzle(client);
-  await migrate(db, { migrationsFolder });
-  await client.end();
-}
+// Importing it runs the migrations, as a deploy does.
+await import("../db/migrate.js");
 
 // Top-level `after()` from node:test runs once after the entire test
 // suite. We need it (not `process.on("exit")`) because the

@@ -10,7 +10,7 @@ import { analyticsRoutes } from "./routes/analytics.js";
 import { authRoutes } from "./routes/auth.js";
 import { billRoutes } from "./routes/bills.js";
 import { budgetRoutes } from "./routes/budgets.js";
-import { categoryRoutes, subcategoryRoutes } from "./routes/categories.js";
+import { categoryRoutes } from "./routes/categories.js";
 import { tagRoutes } from "./routes/tags.js";
 import { transactionRoutes } from "./routes/transactions.js";
 
@@ -45,7 +45,6 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
   await app.register(accountGroupRoutes, { prefix: "/api/account-groups" });
   await app.register(accountRoutes, { prefix: "/api/accounts" });
   await app.register(categoryRoutes, { prefix: "/api/categories" });
-  await app.register(subcategoryRoutes, { prefix: "/api/subcategories" });
   await app.register(tagRoutes, { prefix: "/api/tags" });
   await app.register(transactionRoutes, { prefix: "/api/transactions" });
   await app.register(billRoutes, { prefix: "/api/bills" });

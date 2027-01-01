@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { CategoryWithSubs } from "@fin/schemas";
+import { type CategoryWithSubs, noSubcategory } from "@fin/schemas";
 
 import { drillableItems, resolveDrill } from "./category-tag-drill";
 
@@ -10,19 +10,28 @@ const categories: CategoryWithSubs[] = [
     id: "food",
     kind: "expense",
     name: "Food",
+    askForSubcategory: true,
     subcategories: [{ id: "lunch", name: "Lunch" }],
   },
   {
     id: "travel",
     kind: "expense",
     name: "Travel",
+    askForSubcategory: true,
     subcategories: [{ id: "flights", name: "Flights" }],
   },
-  { id: "rent", kind: "expense", name: "Rent", subcategories: [] },
+  {
+    id: "rent",
+    kind: "expense",
+    name: "Rent",
+    askForSubcategory: true,
+    subcategories: [],
+  },
   {
     id: "salary",
     kind: "income",
     name: "Salary",
+    askForSubcategory: true,
     subcategories: [{ id: "bonus", name: "Bonus" }],
   },
 ];
@@ -78,9 +87,9 @@ describe("drillableItems", () => {
     assert.deepEqual(drillableItems([], items, categories), [food]);
   });
 
-  it("offers the subcategories in a category, and nothing below", () => {
+  it("offers the subcategories in a category, not (No subcategory), and nothing below", () => {
     const lunch = { kind: "subcategory", id: "lunch", label: "Lunch" } as const;
-    const items = [item("lunch", "Lunch")];
+    const items = [noSubcategory("food"), item("lunch", "Lunch")];
     assert.deepEqual(drillableItems([food], items, categories), [lunch]);
     assert.deepEqual(drillableItems([food, lunch], items, categories), []);
   });

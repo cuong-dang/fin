@@ -123,11 +123,10 @@ Everywhere else, a failed change alerts its message from one place, the
 default `onError` in `apps/web/src/main.tsx`. For the settings pages'
 own PR:
 
-- Ten mutations have the same `onError: (e) => alert(e.message)`, which
-  can just go: four in `apps/web/src/routes/settings-accounts.tsx`,
-  three in `apps/web/src/features/settings/`, and three in
-  `apps/web/src/features/budgets/` (`add-budget-form.tsx` and
-  `budget-row.tsx`).
+- Seven mutations have the same `onError: (e) => alert(e.message)`,
+  which can just go: four in `apps/web/src/routes/settings-accounts.tsx`
+  and three in `apps/web/src/features/budgets/` (`add-budget-form.tsx`
+  and `budget-row.tsx`).
 - `apps/web/src/routes/settings-account-pickers.tsx` shows its error
   above Save and has no `onError`, so a failed save there shows both
   ways until its `Alert` goes.

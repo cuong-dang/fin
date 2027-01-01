@@ -1,7 +1,7 @@
 # To review
 
 The rest of the 2026-12 code review: findings not yet fixed or
-triaged. Numbering follows the original review (#6–#10, A–I). Line
+triaged. Numbering follows the original review (#7–#10, A–I). Line
 numbers are as of 2026-12-11.
 
 Already handled elsewhere, so not repeated here:
@@ -11,6 +11,11 @@ Already handled elsewhere, so not repeated here:
   nowhere until they post), #5 bill-refund bucket, #11 float parsing in
   `parseMoney`, float math in the `MoneyField` calculator, route-local
   Zod schemas, stale `AGENTS.md`.
+- **Fixed in PR #11** — #8 the edit page wiping in-progress edits, a
+  leftover ` */` in `app.tsx`.
+- **Fixed in PR #19** — #6 category and subcategory ids from the request
+  not being validated.
+- **Fixed in PR #25** — deploys not running migrations (from I).
 - **Decided** — net worth dates a refund by its original, like the
   charts and budgets do, so it never dips and rebounds.
 - **Deferred to [TODO.md](TODO.md)** — #3 input errors surfacing as
@@ -18,20 +23,6 @@ Already handled elsewhere, so not repeated here:
   Fastify's 4xx messages and amount overflow).
 
 ## Bugs — medium
-
-### #6 Category and subcategory ids from the request aren't validated
-
-`resolveCategory` (`apps/server/src/lib/categories-resolve.ts:23-42`)
-uses `categoryId` / `subcategoryId` as sent. Nothing checks the
-workspace, the kind (income vs expense), soft-deletion, or that the
-subcategory belongs to the category. `newSubcategoryName` with another
-workspace's `categoryId` would even create a subcategory there. Hard to
-exploit (random UUIDs), but it breaks the "verify ownership on every
-mutation" rule.
-
-Fix: look both ids up (`findOwned` for the category, checking `kind`;
-`findOwnedParent` for the subcategory under that category) and 4xx
-otherwise. Design item C would make this harder to get wrong.
 
 ### #7 Past charges of a deleted bill can't be edited
 
@@ -41,19 +32,6 @@ bills, so saving returns 404 "Bill not found".
 
 Fix: on PATCH, accept an unchanged `billId` even when the bill is
 deleted; only require an active bill when the link changes.
-
-### #8 The edit page can wipe in-progress edits
-
-`FullEdit`, `RefundView` and `AdjustmentEdit` are defined inside
-`TransactionEditRoute` (`apps/web/src/routes/transaction-edit.tsx:110`,
-`:180`, `:217`), so each render creates new component types. Any parent
-re-render with new query data remounts the form and resets it. That
-happens at least once when you arrive from an account-filtered list:
-the cached copy used as `initialData` (`:45`) has `balanceAfter`, and
-the refetched one doesn't.
-
-Fix: move the three components to module level and pass what they
-need as props.
 
 ### #9 Budget roll-ups can mix currencies
 
@@ -87,11 +65,12 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
 - **Account PATCH without `excludeFromNetWorth` resets it to false**
   (`apps/server/src/routes/accounts.ts:267`: `?? false` on an optional
   field). Fix: leave the column alone when the field is absent.
-- **The tag picker's `?kind=` filter checks transaction type, not
-  category kind** (`apps/server/src/routes/tags.ts:56`), so tags used
-  only on refunds or loan-interest lines are missing from the expense
-  chart's picker. Fix: join through the line's category and filter on
-  `categories.kind`.
+- **The tags route's `?kind=` filter is unused, and wrong.** It checks
+  transaction type, not category kind
+  (`apps/server/src/routes/tags.ts:56`), so it misses tags used only on
+  refunds or loan-interest lines. Nothing sends it since the chart
+  filters list every tag (PR #19). Fix: remove it from the route,
+  `listTagsQuery`, `listTags` and the README.
 - **Budgets on deleted categories still show in the snapshot.**
   Deleting a category only soft-deletes the category
   (`apps/server/src/routes/categories.ts:95-110`), and the snapshot
@@ -121,8 +100,6 @@ Fix: refine `transactionBody` so `date` is required unless `pending`.
   (`apps/web/src/features/budgets/add-budget-form.tsx:58`,
   `budget-row.tsx:68`), so they get no calculator or format hint,
   against the money rule in `AGENTS.md`.
-- **Leftover ` */`** after the bill-edit route in
-  `apps/web/src/app.tsx:59`.
 
 ## Refund and net-worth edge cases
 
@@ -212,10 +189,10 @@ two cases:
   `amount > 0`, a credit limit only on cards, `loan_id` only on loans.
   A trigger or a periodic check could cover legs and lines balancing.
 - **E. Route tests across the API.** Route tests now exist for account
-  groups, accounts, analytics, bills, budgets and transactions (helpers
-  in `apps/server/src/test/http.ts`), but only for a handful of cases.
-  Categories, tags and auth have none. Typed errors are part of #3 in
-  `TODO.md`.
+  groups, accounts, analytics, bills, budgets, categories and
+  transactions (helpers in `apps/server/src/test/http.ts`), but only for
+  a handful of cases. Tags and auth have none. Typed errors are part of
+  #3 in `TODO.md`.
 - **F. Harden auth.**
   - Identify users by Google's account id (`sub`) and require a
     verified email. Today sign-in keys on the email alone
@@ -240,13 +217,10 @@ two cases:
     (`apps/server/src/lib/transactions-order.ts:74-76`, `:190-192`).
   - The analytics routes validate group and tag ids one query at a
     time (`apps/server/src/routes/analytics.ts:64`, `:119`).
-- **I. Ops.**
-  - Deploys never run migrations. The README now documents the manual
-    step; automating it would stop code from shipping ahead of its
-    schema.
-  - `pnpm db:seed` wipes the first user's workspace on whatever
-    database `.env.local` points to (`apps/server/scripts/seed.ts:5`,
-    `:24`), with no guard against a production URL.
+- **I. Ops.** `pnpm db:seed` wipes the first user's workspace on
+  whatever database `.env.local` points to
+  (`apps/server/scripts/seed.ts:5`, `:24`), with no guard against a
+  production URL.
 
 ## Product decisions
 
@@ -261,9 +235,8 @@ two cases:
 
 ## Suggested order
 
-1. One-liners: #9, #10, the `excludeFromNetWorth` reset and the
-   leftover ` */`.
-2. #7 and #8 (small, user-visible), then #6.
+1. One-liners: #9, #10 and the `excludeFromNetWorth` reset.
+2. #7 (small, user-visible).
 3. The refund and net-worth edge cases: decide each. Most become a
    check or a filter once decided.
 4. Decide whether A is still worth it, and whether B or C is worth a

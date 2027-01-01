@@ -226,8 +226,7 @@ describe("category & tag chart with deleted categories", () => {
   after(() => app.close());
   beforeEach(truncateAll);
 
-  // One March lunch, filed under Food › Lunch. Food has Dinner too, so
-  // Lunch isn't its last subcategory and can be deleted.
+  // One March lunch, filed under Food › Lunch.
   async function seedWorld() {
     const ids = await seedWorkspaceAndUser();
     const checking = await seedAccount({
@@ -238,7 +237,6 @@ describe("category & tag chart with deleted categories", () => {
     });
     const food = await seedCategory(ids.workspaceId, "Food", "expense");
     const lunch = await seedSubcategory(food, "Lunch");
-    await seedSubcategory(food, "Dinner");
     await seedTransaction({
       workspaceId: ids.workspaceId,
       userId: ids.userId,
@@ -270,15 +268,15 @@ describe("category & tag chart with deleted categories", () => {
   it("shows a deleted category and subcategory, and drills into both", async () => {
     const w = await seedWorld();
     // The subcategory first: deleting one needs a live category.
-    for (const url of [
-      `/api/subcategories/${w.lunch}`,
-      `/api/categories/${w.food}`,
+    const url = `/api/categories/${w.food}`;
+    for (const request of [
+      {
+        method: "PATCH" as const,
+        payload: { deletedSubcategoryIds: [w.lunch] },
+      },
+      { method: "DELETE" as const },
     ]) {
-      const res = await app.inject({
-        method: "DELETE",
-        url,
-        headers: w.headers,
-      });
+      const res = await app.inject({ ...request, url, headers: w.headers });
       assert.equal(res.statusCode, 204, res.body);
     }
 
@@ -361,7 +359,8 @@ describe("chart filters in the query string", () => {
   after(() => app.close());
   beforeEach(truncateAll);
 
-  // March: $12 of Food › Lunch, tagged Work, and $30 of Food › Dinner.
+  // March: $12 of Food › Lunch, tagged Work, $30 of Food › Dinner and
+  // $8 of Food alone.
   async function seedWorld() {
     const ids = await seedWorkspaceAndUser();
     const checking = await seedAccount({
@@ -377,6 +376,7 @@ describe("chart filters in the query string", () => {
     for (const [subcategoryId, amount, tagIds] of [
       [lunch, 12, [work]],
       [dinner, 30, []],
+      [undefined, 8, []],
     ] as const) {
       await seedTransaction({
         workspaceId: ids.workspaceId,
@@ -387,14 +387,14 @@ describe("chart filters in the query string", () => {
         lines: [
           {
             categoryId: food,
-            subcategoryId,
+            ...(subcategoryId && { subcategoryId }),
             amount: usd(amount),
             tagIds: [...tagIds],
           },
         ],
       });
     }
-    return { headers: authHeaders(app, ids), lunch, dinner, work };
+    return { headers: authHeaders(app, ids), food, lunch, dinner, work };
   }
   type World = Awaited<ReturnType<typeof seedWorld>>;
 
@@ -435,18 +435,19 @@ describe("chart filters in the query string", () => {
           0,
         );
       };
-      assert.equal(await march(), 42, path);
-      assert.equal(await march(["hiddenIds", w.lunch]), 30, path);
+      assert.equal(await march(), 50, path);
+      assert.equal(await march(["hiddenIds", w.lunch]), 38, path);
       assert.equal(
         await march(["hiddenIds", w.lunch], ["hiddenIds", w.dinner]),
-        0,
+        8,
         path,
       );
-      assert.equal(await march(["hiddenIds", "loanPrincipal"]), 42, path);
+      assert.equal(await march(["hiddenIds", `${w.food}:none`]), 42, path);
+      assert.equal(await march(["hiddenIds", "loanPrincipal"]), 50, path);
       assert.equal(await march(["tagIds", w.work]), 12, path);
       assert.equal(
         await march(["tagIds", w.work], ["tagIds", "__none__"]),
-        42,
+        50,
         path,
       );
     }
@@ -460,8 +461,10 @@ describe("chart filters in the query string", () => {
       const tag = await chart(w, path, [view, ["tagIds", elsewhere]]);
       assert.equal(tag.statusCode, 400, tag.body);
       assert.equal(tag.json<{ error: string }>().error, "Tag not found");
-      const hidden = await chart(w, path, [view, ["hiddenIds", "Food"]]);
-      assert.equal(hidden.statusCode, 400, hidden.body);
+      for (const id of ["Food", "Food:none"]) {
+        const hidden = await chart(w, path, [view, ["hiddenIds", id]]);
+        assert.equal(hidden.statusCode, 400, hidden.body);
+      }
     }
   });
 });
