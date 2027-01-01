@@ -19,6 +19,17 @@ pnpm monorepo:
 No Next.js. No NextAuth. No Server Actions / Server Components. If you
 see those terms anywhere, it's stale — delete or update.
 
+## Migrations
+
+Merging to main migrates production: each deploy of the server runs
+`pnpm db:migrate` before it goes live (`preDeployCommand` in
+`render.yaml`), and a migration that fails stops the deploy.
+
+- The old version still serves while they run, so a migration only adds:
+  a table, or a column that's nullable or has a default. Drop or rename
+  one in a later PR, once nothing live uses it.
+- A PR with a migration says so in its description.
+
 ## Auth
 
 Google OAuth → server-minted JWT → bearer token. No cookies.

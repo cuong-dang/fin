@@ -15,6 +15,7 @@ Already handled elsewhere, so not repeated here:
   leftover ` */` in `app.tsx`.
 - **Fixed in PR #19** — #6 category and subcategory ids from the request
   not being validated.
+- **Fixed in PR #25** — deploys not running migrations (from I).
 - **Decided** — net worth dates a refund by its original, like the
   charts and budgets do, so it never dips and rebounds.
 - **Deferred to [TODO.md](TODO.md)** — #3 input errors surfacing as
@@ -216,13 +217,10 @@ two cases:
     (`apps/server/src/lib/transactions-order.ts:74-76`, `:190-192`).
   - The analytics routes validate group and tag ids one query at a
     time (`apps/server/src/routes/analytics.ts:64`, `:119`).
-- **I. Ops.**
-  - Deploys never run migrations. The README now documents the manual
-    step; automating it would stop code from shipping ahead of its
-    schema.
-  - `pnpm db:seed` wipes the first user's workspace on whatever
-    database `.env.local` points to (`apps/server/scripts/seed.ts:5`,
-    `:24`), with no guard against a production URL.
+- **I. Ops.** `pnpm db:seed` wipes the first user's workspace on
+  whatever database `.env.local` points to
+  (`apps/server/scripts/seed.ts:5`, `:24`), with no guard against a
+  production URL.
 
 ## Product decisions
 
