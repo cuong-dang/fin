@@ -203,6 +203,10 @@ function AddLineButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+// The "(new)" option's value. Ids are UUIDs, so it can't collide with
+// one. Not "", which Mantine gives no X to clear.
+const NEW = "new";
+
 /**
  * Category + subcategory picker.
  *
@@ -214,12 +218,9 @@ function AddLineButton({ onClick }: { onClick: () => void }) {
  * `newCategoryName` / `newSubcategoryName`, mirroring the old
  * implicit-create flow.
  *
- * The synthetic "(new)" option's value is `""` — the same sentinel
- * the form state already uses for "no id assigned yet"
- * (`categoryId === ""`), so the picker doesn't need an extra magic
- * string. The option exists only while it's selected, and tapping a
+ * The "(new)" option exists only while it's selected, and tapping a
  * selected option doesn't call `onChange` (the theme turns off
- * `allowDeselect`), so the pick handlers never see `""`. Clearing the
+ * `allowDeselect`), so the pick handlers never see `NEW`. Clearing the
  * field with its X sends `null`.
  */
 function CategorySelector({
@@ -243,12 +244,11 @@ function CategorySelector({
   newSubcategoryName: string;
   setNewSubcategoryName: (v: string) => void;
 }) {
-  const creatingNewCategory = categoryId === "" && newCategoryName !== "";
-  const categoryValue = categoryId || (newCategoryName ? "" : null);
+  const categoryValue = categoryId || (newCategoryName ? NEW : null);
   const categoryOptions = [
     ...categories.map((c) => ({ value: c.id, label: c.name })),
     ...(newCategoryName
-      ? [{ value: "", label: `${newCategoryName} (new)` }]
+      ? [{ value: NEW, label: `${newCategoryName} (new)` }]
       : []),
   ];
 
@@ -267,23 +267,20 @@ function CategorySelector({
     setNewSubcategoryName("");
   }
 
-  // A line has a subcategory exactly when its category has some (the
-  // server's `resolveCategory`). So the picker is required for a
-  // category with subcategories, and optional for a new one, which may
-  // get its first. A category without any shows none, since the server
-  // refuses it a first once it has transactions. Nor does a deleted
-  // one, not in `categories`: its line keeps the subcategory it had.
-  const subcategoriesForPicker =
-    categories.find((c) => c.id === categoryId)?.subcategories ?? [];
-  const showSubcategory =
-    creatingNewCategory || subcategoriesForPicker.length > 0;
-  const subcategoryValue = subcategoryId || (newSubcategoryName ? "" : null);
+  // A subcategory is optional, whatever the category. A deleted
+  // category, not in `categories`, shows no field for one: its line
+  // keeps the subcategory it had.
+  const category = categories.find((c) => c.id === categoryId);
+  const showSubcategory = category !== undefined || newCategoryName !== "";
+  const subcategoriesForPicker = category?.subcategories ?? [];
+  const subcategoryValue = subcategoryId || (newSubcategoryName ? NEW : null);
   const subcategoryOptions = [
     ...subcategoriesForPicker.map((s) => ({ value: s.id, label: s.name })),
     ...(newSubcategoryName
-      ? [{ value: "", label: `${newSubcategoryName} (new)` }]
+      ? [{ value: NEW, label: `${newSubcategoryName} (new)` }]
       : []),
   ];
+  const noSubcategories = subcategoryOptions.length === 0;
 
   function pickSubcategory(v: string | null) {
     const match = subcategoriesForPicker.find((s) => s.id === v);
@@ -311,18 +308,16 @@ function CategorySelector({
       {showSubcategory && (
         <PickOrCreate
           data={subcategoryOptions}
-          // When the parent category is itself unsaved, there's no
-          // existing subcategory list to pick from — the user must
-          // create. Disable the Select rather than show empty data.
-          disabled={creatingNewCategory && !newSubcategoryName}
+          // With nothing to pick, only the + can fill it: disable the
+          // Select rather than open an empty list.
+          disabled={noSubcategories}
           label="Subcategory"
           modalTitle="New subcategory"
           placeholder={
-            creatingNewCategory
+            noSubcategories
               ? "No existing subcategories — tap + to add"
               : "Pick a subcategory"
           }
-          required={!creatingNewCategory}
           value={subcategoryValue}
           onChange={pickSubcategory}
           onCreate={createSubcategory}

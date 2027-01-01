@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { type CategoryWithSubs, LOAN_DISBURSEMENTS } from "@fin/schemas";
+import {
+  type CategoryWithSubs,
+  LOAN_DISBURSEMENTS,
+  noSubcategory,
+} from "@fin/schemas";
 
 import {
   type ChartState,
@@ -57,7 +61,7 @@ describe("interpretItem", () => {
     );
   });
 
-  it("drills from a category into a subcategory", () => {
+  it("drills from a category into a subcategory, not (No subcategory)", () => {
     const outFood: ChartState = {
       direction: "out",
       drill: [
@@ -69,6 +73,10 @@ describe("interpretItem", () => {
       interpretItem(outFood, { id: "lunch", name: "Lunch" }, categories),
       { kind: "subcategory", id: "lunch", label: "Lunch" },
     );
+    assert.equal(
+      interpretItem(outFood, noSubcategory("food"), categories),
+      null,
+    );
 
     const inSalary: ChartState = {
       direction: "in",
@@ -77,6 +85,10 @@ describe("interpretItem", () => {
     assert.deepEqual(
       interpretItem(inSalary, { id: "bonus", name: "Bonus" }, categories),
       { kind: "subcategory", id: "bonus", label: "Bonus" },
+    );
+    assert.equal(
+      interpretItem(inSalary, noSubcategory("salary"), categories),
+      null,
     );
   });
 });

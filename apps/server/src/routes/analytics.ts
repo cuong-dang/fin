@@ -18,8 +18,8 @@ import { HttpError } from "../lib/http-error.js";
 /**
  * Refuses a drill into a category the chart can't drill into. It must
  * be the workspace's, deleted ones too (their lines still count), of
- * `kind`, and have subcategories, which every line in it then has (see
- * `resolveCategory`). A drilled subcategory must be one of them.
+ * `kind`, and have subcategories: without any, there's nothing under it
+ * to show. A drilled subcategory must be one of them.
  */
 async function checkDrill(
   drill: {
@@ -93,9 +93,9 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *     set-asides, less money moved back).
    *   - outExpenses: the expense stack, by category.
    *   - outExpensesByCategory: one category's subcategory breakdown
-   *     (requires `categoryId`, a category with subcategories). With
-   *     `subcategoryId`, restricted to that one subcategory (single
-   *     series).
+   *     (requires `categoryId`, a category with subcategories), lines
+   *     with none under a made-up item. With `subcategoryId`,
+   *     restricted to that one subcategory (single series).
    *   - outLoans: the loan stack, per loan account. With `loanId`,
    *     restricted to one loan (single series).
    *   - outSetAsides: the set-aside stack, per set-aside. With
@@ -109,10 +109,10 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    * **in**
    *   - inTop: all of in by income category, plus loan disbursements
    *     as one item. Adds up to net's `in`.
-   *   - inByCategory: a single income category broken down by
-   *     subcategory (requires `categoryId`, a category with
-   *     subcategories). With `subcategoryId`, restricted to that one
-   *     subcategory (single series).
+   *   - inByCategory: a single income category broken down the same
+   *     way (requires `categoryId`, a category with subcategories).
+   *     With `subcategoryId`, restricted to that one subcategory
+   *     (single series).
    *
    * **net**
    *   - net: per period, `in`, `out` (signed negative) and their sum,
@@ -144,8 +144,8 @@ export const analyticsRoutes: FastifyPluginAsync = async (app) => {
    *   - default: GROUP BY category — stacks are top-level categories
    *     of the chosen `direction` (expense or income).
    *   - `categoryId` set, a category with subcategories: GROUP BY
-   *     subcategory, filtered to that category's lines, which all have
-   *     one.
+   *     subcategory, filtered to that category's lines. Lines with no
+   *     subcategory go under a made-up item.
    *   - `subcategoryId` set (with `categoryId`): leaf — a single
    *     series for that one subcategory.
    *

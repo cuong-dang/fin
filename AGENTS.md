@@ -107,13 +107,13 @@ regardless of viewer tz.
   [apps/server/src/lib/effective-date.ts]. So the original must stay
   posted: only completed expenses can be refunded, and an expense with
   refunds can't go back to pending (both 422).
-- A line has a subcategory exactly when its category has
-  subcategories, deleted ones included. `resolveCategory` in
-  [apps/server/src/lib/categories-resolve.ts] holds it for every line,
-  a bill's or loan's default ones too. So a category that transactions
-  use can't get its first subcategory, and a category can't lose its
-  last live one (both 422). Charts drill only into categories with
-  subcategories, and every line there has one.
+- Subcategories are optional. A category can go without, or gain and
+  lose them at any time, and a line can have none even if its category
+  has some. `resolveCategory` in
+  [apps/server/src/lib/categories-resolve.ts] checks every line's, a
+  bill's or loan's default ones too. Charts drill only into categories
+  with subcategories, and there, as in their filters, lines with none
+  go under "(No subcategory)" (`noSubcategory` in `@fin/schemas`).
 - Leg currency derives from the account. Line currency is stored per
   line but always matches the account today. A transfer carries one
   amount, so transfers between currencies are refused until it carries

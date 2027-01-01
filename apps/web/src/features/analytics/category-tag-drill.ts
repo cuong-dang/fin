@@ -11,16 +11,19 @@ export type DrillSeg =
   | { kind: "subcategory"; id: string; label: string };
 
 /**
- * Whether a chart drills into category `id`: only one with
- * subcategories, since each of its lines has one to go under (the
- * server's `resolveCategory`). A category without them has nothing
- * under it to show.
+ * Whether a chart drills into item `id`: a category with subcategories,
+ * or a subcategory. Not a category without any, which has nothing under
+ * it to show, nor a made-up row, such as (No subcategory).
  */
 export function canDrillInto(
   categories: readonly CategoryWithSubs[],
   id: string,
 ): boolean {
-  return categories.some((c) => c.id === id && c.subcategories.length > 0);
+  return categories.some(
+    (c) =>
+      (c.id === id && c.subcategories.length > 0) ||
+      c.subcategories.some((s) => s.id === id),
+  );
 }
 
 /**
@@ -57,9 +60,10 @@ export function resolveDrill(
 }
 
 /**
- * Items offered as the next drill target at the current depth:
+ * Items offered as the next drill target at the current depth, of those
+ * the chart drills into (`canDrillInto`):
  *
- *   depth 0 (top)            → a category with subcategories
+ *   depth 0 (top)            → a category
  *   depth 1 (category drill) → a subcategory
  *   depth 2 (subcategory)    → leaf, no further drill
  */
@@ -68,13 +72,9 @@ export function drillableItems(
   items: readonly ChartItem[],
   categories: readonly CategoryWithSubs[],
 ): DrillSeg[] {
-  if (drill.length === 0) {
-    return items
-      .filter((i) => canDrillInto(categories, i.id))
-      .map((i) => ({ kind: "category", id: i.id, label: i.name }));
-  }
-  if (drill.length === 1) {
-    return items.map((i) => ({ kind: "subcategory", id: i.id, label: i.name }));
-  }
-  return [];
+  if (drill.length >= 2) return [];
+  const kind = drill.length === 0 ? "category" : "subcategory";
+  return items
+    .filter((i) => canDrillInto(categories, i.id))
+    .map((i) => ({ kind, id: i.id, label: i.name }));
 }

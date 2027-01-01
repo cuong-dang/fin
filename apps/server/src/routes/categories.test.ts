@@ -118,83 +118,49 @@ describe("a category's subcategories", () => {
   after(() => app.close());
   beforeEach(truncateAll);
 
-  async function refused(
-    res: Awaited<ReturnType<TestApp["inject"]>>,
-    error: string,
-  ) {
-    assert.equal(res.statusCode, 422, res.body);
-    assert.equal(res.json<{ error: string }>().error, error);
-  }
-
-  it("can't start once a transaction uses the category", async () => {
+  it("come and go while transactions use the category", async () => {
     const ids = await seedWorkspaceAndUser();
     const headers = authHeaders(app, ids);
-    const hobby = await seedCategory(ids.workspaceId, "Hobby", "expense");
-    const rent = await seedCategory(ids.workspaceId, "Rent", "expense");
     const food = await seedCategory(ids.workspaceId, "Food", "expense");
-    const lunch = await seedSubcategory(food, "Lunch");
     const checking = await seedAccount({
       workspaceId: ids.workspaceId,
       accountGroupId: await seedAccountGroup(ids.workspaceId),
       name: "Checking",
       type: "checking_savings",
     });
-    // Hobby and Food are in use; Rent isn't.
-    for (const [categoryId, subcategoryId] of [
-      [hobby, null],
-      [food, lunch],
-    ] as const) {
-      await seedTransaction({
-        ...ids,
-        date: "2026-03-10",
-        type: "expense",
-        legs: [{ accountId: checking, amount: -usd(5) }],
-        lines: [
-          {
-            categoryId,
-            ...(subcategoryId && { subcategoryId }),
-            amount: usd(5),
-          },
-        ],
-      });
-    }
-    const add = (categoryId: string, name: string) =>
-      app.inject({
-        method: "POST",
-        url: `/api/categories/${categoryId}/subcategories`,
+    await seedTransaction({
+      ...ids,
+      date: "2026-03-10",
+      type: "expense",
+      legs: [{ accountId: checking, amount: -usd(5) }],
+      lines: [{ categoryId: food, amount: usd(5) }],
+    });
+    const subcategories = async () => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/categories",
         headers,
-        payload: { name },
       });
+      return res.json<CategoryWithSubs[]>()[0]?.subcategories;
+    };
 
-    await refused(
-      await add(hobby, "Models"),
-      "Hobby already has transactions, so it can't get subcategories. Create a new category instead.",
-    );
-    for (const [categoryId, name] of [
-      [rent, "Deposit"],
-      [food, "Dinner"],
-    ] as const) {
-      const res = await add(categoryId, name);
-      assert.equal(res.statusCode, 201, res.body);
-    }
-  });
+    // Its first, then its last.
+    const added = await app.inject({
+      method: "POST",
+      url: `/api/categories/${food}/subcategories`,
+      headers,
+      payload: { name: "Lunch" },
+    });
+    assert.equal(added.statusCode, 201, added.body);
+    const lunch = added.json<{ id: string; name: string }>();
+    assert.deepEqual(await subcategories(), [{ id: lunch.id, name: "Lunch" }]);
 
-  it("keeps its last live one, even when no line uses it", async () => {
-    const ids = await seedWorkspaceAndUser();
-    const headers = authHeaders(app, ids);
-    const food = await seedCategory(ids.workspaceId, "Food", "expense");
-    const lunch = await seedSubcategory(food, "Lunch");
-    const dinner = await seedSubcategory(food, "Dinner");
-    const remove = (url: string) =>
-      app.inject({ method: "DELETE", url, headers });
-
-    const first = await remove(`/api/subcategories/${dinner}`);
-    assert.equal(first.statusCode, 204, first.body);
-    await refused(
-      await remove(`/api/subcategories/${lunch}`),
-      "Food needs at least one subcategory. Delete the category instead, or create a new one.",
-    );
-    const category = await remove(`/api/categories/${food}`);
-    assert.equal(category.statusCode, 204, category.body);
+    const removed = await app.inject({
+      method: "DELETE",
+      url: `/api/subcategories/${lunch.id}`,
+      headers,
+    });
+    assert.equal(removed.statusCode, 204, removed.body);
+    assert.deepEqual(await subcategories(), []);
   });
 });

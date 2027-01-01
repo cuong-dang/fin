@@ -451,13 +451,22 @@ describe("a line's category and subcategory", () => {
     assert.equal(res.json<{ error: string }>().error, error);
   }
 
-  it("has a subcategory exactly when its category has some", async () => {
+  /** The subcategory a new expense's line has once it's saved. */
+  async function savedSubcategory(w: World, line: Record<string, string>) {
+    const res = await expense(w, line);
+    assert.equal(res.statusCode, 201, res.body);
+    const tx = await app.inject({
+      method: "GET",
+      url: `/api/transactions/${res.json<{ id: string }>().id}`,
+      headers: w.headers,
+    });
+    const [saved] = tx.json<EnrichedTransaction>().lines;
+    return saved?.subcategoryName;
+  }
+
+  it("needs a category; a subcategory is optional, even if the category has some", async () => {
     const w = await seedWorld();
-    await refused(
-      await expense(w, { categoryId: w.food }),
-      422,
-      "Pick a subcategory of Food.",
-    );
+    await refused(await expense(w, {}), 400, "Pick a category.");
     // Refused, it leaves nothing behind: just the Hobby expense.
     const saved = await db
       .select({ id: schema.transactions.id })
@@ -467,14 +476,13 @@ describe("a line's category and subcategory", () => {
       saved.map((t) => t.id),
       [w.hobbyTx],
     );
-    for (const line of [
-      { categoryId: w.food, subcategoryId: w.lunch },
-      { categoryId: w.rent },
-    ]) {
-      const res = await expense(w, line);
-      assert.equal(res.statusCode, 201, res.body);
+    for (const [line, subcategoryName] of [
+      [{ categoryId: w.food, subcategoryId: w.lunch }, "Lunch"],
+      [{ categoryId: w.food }, null],
+      [{ categoryId: w.rent }, null],
+    ] as const) {
+      assert.equal(await savedSubcategory(w, line), subcategoryName);
     }
-    await refused(await expense(w, {}), 400, "Pick a category.");
   });
 
   it("takes only the workspace's categories of the kind, and their own subcategories", async () => {
@@ -499,27 +507,14 @@ describe("a line's category and subcategory", () => {
     }
   });
 
-  it("gives a category its first subcategory only while no transaction uses it", async () => {
+  it("creates the subcategory it names, in a new category or one in use", async () => {
     const w = await seedWorld();
-    await refused(
-      await expense(w, { categoryId: w.hobby, newSubcategoryName: "Models" }),
-      422,
-      "Hobby already has transactions, so it can't get subcategories. Create a new category instead.",
-    );
     for (const line of [
       { newCategoryName: "Garden", newSubcategoryName: "Tools" },
-      { categoryId: w.rent, newSubcategoryName: "Deposit" },
+      { categoryId: w.hobby, newSubcategoryName: "Models" },
       { categoryId: w.food, newSubcategoryName: "Dinner" },
     ]) {
-      const res = await expense(w, line);
-      assert.equal(res.statusCode, 201, res.body);
-      const tx = await app.inject({
-        method: "GET",
-        url: `/api/transactions/${res.json<{ id: string }>().id}`,
-        headers: w.headers,
-      });
-      const [saved] = tx.json<EnrichedTransaction>().lines;
-      assert.equal(saved?.subcategoryName, line.newSubcategoryName);
+      assert.equal(await savedSubcategory(w, line), line.newSubcategoryName);
     }
   });
 });
