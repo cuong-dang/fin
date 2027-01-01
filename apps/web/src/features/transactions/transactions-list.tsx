@@ -89,10 +89,10 @@ export function TransactionsList({
 
   const mutation = useMutation({
     mutationFn: reorderTransactions,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions"] }),
-    onError: () => {
-      setLocalByDay(serverByDay);
-      qc.invalidateQueries({ queryKey: ["transactions"] });
+    onSettled: (_data, error) => {
+      // It didn't save, so the rows go back where they were.
+      if (error) setLocalByDay(serverByDay);
+      return qc.invalidateQueries({ queryKey: ["transactions"] });
     },
   });
 
@@ -257,7 +257,6 @@ function PendingRow({
       qc.invalidateQueries({ queryKey: ["transactions"] });
       qc.invalidateQueries({ queryKey: ["accounts"] });
     },
-    onError: (e) => alert(e.message),
   });
   return (
     <Group>

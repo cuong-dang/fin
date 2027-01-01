@@ -124,7 +124,6 @@ function FullEdit(props: {
   const del = useMutation({
     mutationFn: () => deleteTransaction(props.tx.id),
     onSuccess: props.onDone,
-    onError: (e) => alert(e.message),
   });
 
   const initial = deriveInitial(props.tx);
@@ -137,7 +136,6 @@ function FullEdit(props: {
         accounts={props.accounts}
         bills={props.bills}
         categories={props.categories}
-        error={mutation.error}
         extraActions={
           canRefund ? (
             <Button
@@ -184,7 +182,6 @@ function RefundView({
   const del = useMutation({
     mutationFn: () => deleteTransaction(tx.id),
     onSuccess: onDone,
-    onError: (e) => alert(e.message),
   });
   return (
     <PageShell title="Refund">
@@ -233,7 +230,6 @@ function AdjustmentEdit({
   const del = useMutation({
     mutationFn: () => deleteTransaction(tx.id),
     onSuccess: onDone,
-    onError: (e) => alert(e.message),
   });
 
   return (
@@ -260,7 +256,6 @@ function AdjustmentEdit({
             onChange={(e) => setDescription(e.target.value)}
           />
           <FormActions
-            error={mutation.error}
             pending={mutation.isPending}
             submitLabel="Save"
             onCancel={onCancel}

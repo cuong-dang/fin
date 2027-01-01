@@ -139,10 +139,11 @@ to pay go by account type, and they pass no `picker`. Any active
 account can be ticked anywhere. Archived accounts are left out of
 every picker except as the current value.
 
-Ticks live in `account_pickers`, shared across the workspace. New
-accounts start ticked by type (`defaultPickers` in
-[apps/server/src/lib/account-pickers.ts]); after that they're the
-user's. A picker with nothing ticked lists only "Show all accounts".
+Ticks live in `account_pickers`, shared across the workspace. Every
+tick is the user's: a new account has none. Picking an unticked account
+brings up a checkbox under the picker that ticks it there. It saves at
+once, apart from the form, and never comes up for an account the form
+filled in. A picker with nothing ticked lists only "Show all accounts".
 
 ## Workspace scoping
 
@@ -159,6 +160,10 @@ accounts via `account_groups`, subcategories via `categories`).
   [apps/web/src/lib/endpoints.ts]. Don't `fetch` directly.
 - Mutations: `useMutation` + `qc.invalidateQueries(...)` in `onSuccess`.
   Don't add manual refetches.
+- A failed mutation alerts its message from one place, the default
+  `onError` in [apps/web/src/main.tsx]. Don't show the error in the
+  component too, or give a mutation its own `onError`, which replaces
+  the default: undo things in `onSettled`.
 - Routing: React Router 7. Use `<Link to=...>`, `useNavigate`,
   `useParams`, `useSearchParams`. Never `next/link` / `next/navigation`.
 

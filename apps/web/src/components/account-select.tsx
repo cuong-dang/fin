@@ -1,9 +1,9 @@
-import { pickerAccounts } from "@/lib/account-pickers";
-import { listAccountGroups } from "@/lib/endpoints";
+import { pickerAccounts, withTick } from "@/lib/account-pickers";
+import { listAccountGroups, updateAccountPickers } from "@/lib/endpoints";
 
 import type { Account, AccountPicker } from "@fin/schemas";
-import { CheckIcon, Combobox, Select } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { Checkbox, CheckIcon, Combobox, Select } from "@mantine/core";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -24,7 +24,8 @@ const SHOW_ALL = "show-all";
  * With `picker` set, the dropdown lists only the accounts ticked for
  * it in Settings › Account pickers, plus the current value, and ends
  * with "Show all accounts", which expands it to the whole pool in
- * place. The pickers for which card or loan to pay leave `picker`
+ * place. Picking an account that isn't ticked brings up a checkbox to
+ * tick it. The pickers for which card or loan to pay leave `picker`
  * unset and list the whole pool.
  *
  * `allowNone` toggles Mantine's built-in clear button (the X). When
@@ -70,6 +71,18 @@ export function AccountSelect({
   // accounts" sets this to skip that close, so the list expands in
   // place.
   const keepOpen = useRef(false);
+  // The unticked account the user just picked, which the checkbox offers
+  // to tick. It stays once ticked, so a mistake can be undone. One the
+  // form filled in itself gets no offer.
+  const [offeredId, setOfferedId] = useState("");
+  const offered = accounts.find((a) => a.id === value && a.id === offeredId);
+
+  function pick(id: string) {
+    const account = accounts.find((a) => a.id === id);
+    const ticked = !picker || account?.pickers.includes(picker);
+    setOfferedId(ticked ? "" : id);
+    onChange(id);
+  }
 
   const { shown, hasMore } = pickerAccounts(accounts, picker, value, showAll);
   // Walk groups (the source of truth for naming + ordering) and slot
@@ -89,48 +102,99 @@ export function AccountSelect({
     : groups;
 
   return (
-    <Select
-      clearable={allowNone}
-      data={data}
-      description={description}
-      disabled={disabled}
-      dropdownOpened={opened}
-      label={label}
-      placeholder={placeholder}
-      // A chevron, the app's sign for a list that expands, sets "Show
-      // all accounts" apart from the accounts. `renderOption` replaces
-      // all Mantine draws in an option, so the accounts get its check
-      // mark back, with its own class.
-      renderOption={({ option, checked }) =>
-        option.value === SHOW_ALL ? (
-          <>
-            <ChevronDown />
-            <span>{option.label}</span>
-          </>
-        ) : (
-          <>
-            {checked && (
-              <CheckIcon
-                className={Combobox.classes.optionsDropdownCheckIcon}
-              />
-            )}
-            <span>{option.label}</span>
-          </>
-        )
+    <>
+      <Select
+        clearable={allowNone}
+        data={data}
+        description={description}
+        disabled={disabled}
+        dropdownOpened={opened}
+        label={label}
+        placeholder={placeholder}
+        // A chevron, the app's sign for a list that expands, sets "Show
+        // all accounts" apart from the accounts. `renderOption` replaces
+        // all Mantine draws in an option, so the accounts get its check
+        // mark back, with its own class.
+        renderOption={({ option, checked }) =>
+          option.value === SHOW_ALL ? (
+            <>
+              <ChevronDown />
+              <span>{option.label}</span>
+            </>
+          ) : (
+            <>
+              {checked && (
+                <CheckIcon
+                  className={Combobox.classes.optionsDropdownCheckIcon}
+                />
+              )}
+              <span>{option.label}</span>
+            </>
+          )
+        }
+        required={required}
+        value={value || null}
+        onChange={(v) => v !== SHOW_ALL && pick(v ?? "")}
+        onDropdownClose={() => {
+          if (keepOpen.current) keepOpen.current = false;
+          else setOpened(false);
+        }}
+        onDropdownOpen={() => setOpened(true)}
+        onOptionSubmit={(v) => {
+          if (v !== SHOW_ALL) return;
+          keepOpen.current = true;
+          setShowAll(true);
+        }}
+      />
+      {picker && offered && (
+        <AlwaysShowCheckbox
+          // A new pick starts clean, even if the last one is still saving.
+          key={offered.id}
+          account={offered}
+          picker={picker}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Ticks an account for a picker, as its box in Settings › Account
+ * pickers does. It saves at once, apart from the form it's in: the tick
+ * is about the picker from now on, not about what the form saves.
+ */
+function AlwaysShowCheckbox({
+  account,
+  picker,
+}: {
+  account: Account;
+  picker: AccountPicker;
+}) {
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (on: boolean) =>
+      updateAccountPickers({
+        accounts: [
+          {
+            accountId: account.id,
+            pickers: withTick(account.pickers, picker, on),
+          },
+        ],
+      }),
+    // Returned, so the save stays pending, showing the new tick, until
+    // the account has it.
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["accounts"] }),
+    // One at a time, so an untick right after a tick lands last.
+    scope: { id: "account-pickers" },
+  });
+
+  return (
+    <Checkbox
+      checked={
+        save.isPending ? save.variables : account.pickers.includes(picker)
       }
-      required={required}
-      value={value || null}
-      onChange={(v) => v !== SHOW_ALL && onChange(v ?? "")}
-      onDropdownClose={() => {
-        if (keepOpen.current) keepOpen.current = false;
-        else setOpened(false);
-      }}
-      onDropdownOpen={() => setOpened(true)}
-      onOptionSubmit={(v) => {
-        if (v !== SHOW_ALL) return;
-        keepOpen.current = true;
-        setShowAll(true);
-      }}
+      label="Always show this account here"
+      onChange={(e) => save.mutate(e.currentTarget.checked)}
     />
   );
 }

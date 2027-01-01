@@ -98,8 +98,7 @@ Likely the source of the "Validation failed" reports.
 Settings › Account pickers ticks are shared across the workspace
 (`account_pickers` has no `user_id`). Per person is more correct: two
 people sharing a workspace use different cards. It'd add `user_id` to
-the table's key, and a new member would start from the type defaults
-(`defaultPickers` in `apps/server/src/lib/account-pickers.ts`).
+the table's key, and a new member would start with nothing ticked.
 
 ### Transfers between currencies
 
@@ -117,3 +116,18 @@ Transfers out of a loan are allowed now (a personal loan paying into
 checking), and the cash-flow Net chart counts one as money in
 (`handleNet` in `apps/server/src/lib/analytics.ts`, see its TODO). It's
 debt, not income: decide whether to leave it out.
+
+## Settings pages still report errors themselves
+
+Everywhere else, a failed change alerts its message from one place, the
+default `onError` in `apps/web/src/main.tsx`. For the settings pages'
+own PR:
+
+- Ten mutations have the same `onError: (e) => alert(e.message)`, which
+  can just go: four in `apps/web/src/routes/settings-accounts.tsx`,
+  three in `apps/web/src/features/settings/`, and three in
+  `apps/web/src/features/budgets/` (`add-budget-form.tsx` and
+  `budget-row.tsx`).
+- `apps/web/src/routes/settings-account-pickers.tsx` shows its error
+  above Save and has no `onError`, so a failed save there shows both
+  ways until its `Alert` goes.

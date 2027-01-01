@@ -1,4 +1,4 @@
-import type { Account, AccountPicker } from "@fin/schemas";
+import { type Account, type AccountPicker, accountPicker } from "@fin/schemas";
 
 /**
  * The accounts a picker lists. With `picker` set, that's the ones
@@ -23,4 +23,15 @@ export function pickerAccounts(
     (a) => a.pickers.includes(picker) || a.id === currentId,
   );
   return { shown, hasMore: shown.length < pool.length };
+}
+
+/** An account's ticks, with `picker` ticked or unticked. */
+export function withTick(
+  ticks: AccountPicker[],
+  picker: AccountPicker,
+  on: boolean,
+): AccountPicker[] {
+  return accountPicker.options.filter((p) =>
+    p === picker ? on : ticks.includes(p),
+  );
 }

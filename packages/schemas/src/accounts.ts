@@ -48,9 +48,10 @@ export const accountPickerLabels: Record<AccountPicker, string> = {
 };
 
 /**
- * A Settings › Account pickers save: the pickers each listed account
- * is ticked for. Accounts left out keep their ticks. Every listed
- * account has to be active in the workspace (400 otherwise).
+ * An account pickers save: the pickers each listed account is ticked
+ * for, from Settings › Account pickers or from a picker's own checkbox.
+ * Accounts left out keep their ticks. Every listed account has to be
+ * active in the workspace (400 otherwise).
  */
 export const updateAccountPickersBody = z
   .object({

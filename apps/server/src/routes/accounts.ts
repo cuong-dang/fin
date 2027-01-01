@@ -18,7 +18,7 @@ import type { FastifyPluginAsync } from "fastify";
 
 import { schema } from "../db/index.js";
 import { db } from "../db/index.js";
-import { savePickers, tickNewAccount } from "../lib/account-pickers.js";
+import { savePickers } from "../lib/account-pickers.js";
 import { findOwned, findOwnedParent, ownedParentActive } from "../lib/authz.js";
 import { groupBy } from "../lib/collections.js";
 import { insertLoan, updateRecurringPlan } from "../lib/loans-write.js";
@@ -133,7 +133,6 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
           currency: schema.accounts.currency,
           type: schema.accounts.type,
         });
-      await tickNewAccount(tx, accountRow.id, accountRow.type);
 
       if (startingMinor !== 0n) {
         const sortKey = await nextSortKey(
@@ -399,8 +398,9 @@ export const accountRoutes: FastifyPluginAsync = async (app) => {
   });
 
   /**
-   * Settings › Account pickers save. Each listed account's ticks are
-   * replaced; accounts left out keep theirs.
+   * Account pickers save, from Settings or from a picker's own checkbox.
+   * Each listed account's ticks are replaced; accounts left out keep
+   * theirs.
    */
   app.put("/pickers", async (req, reply) => {
     const body = updateAccountPickersBody.parse(req.body);

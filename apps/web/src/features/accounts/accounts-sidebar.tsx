@@ -405,7 +405,6 @@ function ArchiveLoanButton({
   const archive = useMutation({
     mutationFn: () => archiveAccount(accountId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["accounts"] }),
-    onError: (e) => alert(e.message),
   });
 
   return (

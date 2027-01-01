@@ -92,7 +92,6 @@ export function AccountForm({
   submitLabel,
   onCancel,
   pending,
-  error,
 }: {
   mode: Mode;
   initialValues?: InitialAccountValues;
@@ -103,7 +102,6 @@ export function AccountForm({
   submitLabel: string;
   onCancel: () => void;
   pending: boolean;
-  error: Error | null;
 }) {
   const isEdit = mode.kind === "edit";
   const defaults = initialValues ?? EMPTY_VALUES;
@@ -355,7 +353,6 @@ export function AccountForm({
           onChange={(e) => setExcludeFromNetWorth(e.currentTarget.checked)}
         />
         <FormActions
-          error={error}
           pending={pending}
           submitLabel={submitLabel}
           onCancel={onCancel}

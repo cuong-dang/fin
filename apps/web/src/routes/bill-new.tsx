@@ -44,7 +44,6 @@ export function BillNewRoute() {
       <BillForm
         accounts={accountsQ.data ?? []}
         categories={categoriesQ.data ?? []}
-        error={mutation.error}
         pending={mutation.isPending}
         submitLabel="Create"
         tags={tagsQ.data ?? []}

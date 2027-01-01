@@ -12,11 +12,17 @@ import { BrowserRouter } from "react-router";
 import { App } from "./app";
 import { ICON_SIZE, theme } from "./theme";
 
-// Failed queries show their error at once. By default TanStack
-// retries three times over about 7 seconds, and pages render nothing
-// while they load, so a deleted record's Not found took that long.
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false } },
+  defaultOptions: {
+    // Failed queries show their error at once. By default TanStack
+    // retries three times over about 7 seconds, and pages render nothing
+    // while they load, so a deleted record's Not found took that long.
+    queries: { retry: false },
+    // The one place that reports a failed save, delete or other change.
+    // A mutation's own `onError` would replace it, so one that has
+    // something to undo does it in `onSettled`.
+    mutations: { onError: (e) => alert(e.message) },
+  },
 });
 
 createRoot(document.getElementById("root")!).render(

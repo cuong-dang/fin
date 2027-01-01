@@ -87,7 +87,6 @@ export function TransactionForm({
   onSubmit,
   onCancel,
   pending,
-  error,
   extraActions,
 }: {
   accounts: Account[];
@@ -99,7 +98,6 @@ export function TransactionForm({
   onSubmit: (body: TransactionBody) => void;
   onCancel: () => void;
   pending: boolean;
-  error: Error | null;
   /** Extra buttons rendered alongside Save / Cancel (e.g., "Refund"). */
   extraActions?: ReactNode;
 }) {
@@ -569,7 +567,6 @@ export function TransactionForm({
             />
 
             <FormActions
-              error={error}
               extraActions={extraActions}
               pending={pending}
               submitLabel={submitLabel}

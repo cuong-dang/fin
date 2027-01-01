@@ -1,6 +1,7 @@
 import { EmptyState, loadError, PageLoadError } from "@/components/load-state";
 import { PageShell } from "@/components/page-shell";
 import { SectionHeader } from "@/components/section-header";
+import { withTick } from "@/lib/account-pickers";
 import {
   listAccountGroups,
   listAccounts,
@@ -92,11 +93,7 @@ function PickerForm({
   });
 
   function toggle(a: Account, p: AccountPicker, on: boolean) {
-    const current = ticks(a);
-    setEdits((prev) => ({
-      ...prev,
-      [a.id]: PICKERS.filter((q) => (q === p ? on : current.includes(q))),
-    }));
+    setEdits((prev) => ({ ...prev, [a.id]: withTick(ticks(a), p, on) }));
   }
 
   return (
